@@ -46,6 +46,8 @@ export class RoomEngine {
     config: RoomConfig,
     private now: () => number = clockNow,
     private rand: () => number = Math.random,
+    /** Pausa tras un acierto antes de que corra el reloj del rival. */
+    private turnLeadMs = TURN_LEAD_MS,
   ) {
     this.s = {
       phase: 'lobby',
@@ -339,7 +341,7 @@ export class RoomEngine {
     const d = this.s.duel!;
     d.remaining[d.active] = remainingAt(d, d.active, t);
     d.active = d.active === d.a ? d.b : d.a;
-    d.runningSince = t + TURN_LEAD_MS;
+    d.runningSince = t + this.turnLeadMs;
     d.cardId = this.draw();
     d.options = this.optionsFor(d.cardId);
     d.lock = null;

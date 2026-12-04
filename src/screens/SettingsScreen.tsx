@@ -1,6 +1,6 @@
-import type { CSSProperties } from 'react';
 import type { Settings } from '../types';
 import { Switch } from '../components/Switch';
+import { DurationSlider } from '../components/DurationSlider';
 import { tiltLabels } from '../lib/utils';
 
 interface Props {
@@ -12,13 +12,10 @@ interface Props {
 const MIN = 30;
 const MAX = 150;
 const STEP = 30;
-const DURATIONS = Array.from({ length: (MAX - MIN) / STEP + 1 }, (_, i) => MIN + i * STEP);
 
 export function SettingsScreen({ settings, onChange }: Props) {
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
   const labels = tiltLabels(settings.invertTilt);
-  const duration = Math.min(MAX, Math.max(MIN, settings.duration));
-  const pct = ((duration - MIN) / (MAX - MIN)) * 100;
 
   return (
     <main className="screen settings-screen with-nav">
@@ -28,35 +25,15 @@ export function SettingsScreen({ settings, onChange }: Props) {
         <h2 id="g-partida" className="settings-group__title">
           Partida
         </h2>
-        <div className="setting-row setting-row--slider">
-          <div className="slider-head">
-            <label htmlFor="duration" className="setting-row__label">
-              Duración de la ronda
-            </label>
-            <output htmlFor="duration" className="slider-value">
-              {duration} s
-            </output>
-          </div>
-          <input
-            id="duration"
-            type="range"
-            className="slider"
-            min={MIN}
-            max={MAX}
-            step={STEP}
-            value={duration}
-            style={{ '--pct': `${pct}%` } as CSSProperties}
-            aria-valuetext={`${duration} segundos`}
-            onChange={(e) => set({ duration: Number(e.target.value) })}
-          />
-          <div className="slider-ticks" aria-hidden>
-            {DURATIONS.map((d) => (
-              <span key={d} className={d === duration ? 'slider-ticks__on' : ''}>
-                {d}
-              </span>
-            ))}
-          </div>
-        </div>
+        <DurationSlider
+          id="duration"
+          label="Duración de la ronda"
+          value={settings.duration}
+          min={MIN}
+          max={MAX}
+          step={STEP}
+          onChange={(duration) => set({ duration })}
+        />
       </section>
 
       <section className="settings-group" aria-labelledby="g-controles">
