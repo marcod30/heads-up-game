@@ -72,9 +72,9 @@ export function useEngineState(engine: RoomEngine | null): RoomState | null {
 }
 
 /** Partida en un solo móvil: el motor vive aquí mismo, sin red. */
-export function useLocalEngine(names: [string, string], config: RoomConfig) {
+export function useLocalEngine(names: [string, string], config: RoomConfig, turnPauseMs?: number) {
   const [engine] = useState(() => {
-    const e = new RoomEngine({ id: 'p1', name: names[0] }, config);
+    const e = new RoomEngine({ id: 'p1', name: names[0] }, config, undefined, undefined, turnPauseMs);
     e.addPlayer('p2', names[1]);
     return e;
   });

@@ -1,16 +1,25 @@
 import { useState, type ReactNode } from 'react';
 import { unlockAudio } from '../lib/sound';
 import { Switch } from '../components/Switch';
+import { BottomNav, GearIcon, PlayIcon, type NavItem } from '../components/BottomNav';
+import { DurationSlider } from '../components/DurationSlider';
 import { useOnline } from './hooks';
 import { loadCaraSettings, loadName, saveCaraSettings, saveName } from './settings';
-import { ClockChips, Section } from './ui';
+import { Section } from './ui';
 import { LocalGame } from './LocalGame';
 import { HostRoom, JoinRoom } from './OnlineRoom';
 import { isValidCode, normalizeCode, rememberRoom } from './net/roomLink';
+import { CLOCK_OPTIONS } from './net/protocol';
 import type { CaraSettings } from './types';
 import './caraacara.css';
 
-type View = { k: 'home' } | { k: 'local' } | { k: 'host' } | { k: 'join'; code: string };
+type View = { k: 'home' } | { k: 'settings' } | { k: 'local' } | { k: 'host' } | { k: 'join'; code: string };
+type CaraTab = 'play' | 'settings';
+
+const NAV: NavItem<CaraTab>[] = [
+  { tab: 'play', label: 'Jugar', icon: <PlayIcon /> },
+  { tab: 'settings', label: 'Ajustes', icon: <GearIcon /> },
+];
 
 interface Props {
   menu: ReactNode;
@@ -50,14 +59,55 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
     setView({ k: 'home' });
   };
 
-  if (view.k === 'local') return <LocalGame settings={settings} onSettings={updateSettings} onExit={home} />;
+  if (view.k === 'local') return <LocalGame settings={settings} onExit={home} />;
   if (view.k === 'host') return <HostRoom name={name.trim()} settings={settings} onExit={home} />;
   if (view.k === 'join') return <JoinRoom code={view.code} name={name.trim()} settings={settings} onExit={home} />;
+
+  const nav = (
+    <>
+      <BottomNav<CaraTab>
+        items={NAV}
+        active={view.k === 'settings' ? 'settings' : 'play'}
+        onChange={(t) => setView({ k: t === 'settings' ? 'settings' : 'home' })}
+      />
+      {menu}
+    </>
+  );
+
+  if (view.k === 'settings') {
+    return (
+      <main className="screen settings-screen with-nav">
+        <h1 className="page-title">Ajustes</h1>
+        <Section title="Partida">
+          <DurationSlider
+            id="cara-clock"
+            label="Tiempo por jugador"
+            value={settings.clockSec}
+            min={CLOCK_OPTIONS[0]}
+            max={CLOCK_OPTIONS[CLOCK_OPTIONS.length - 1]}
+            step={CLOCK_OPTIONS[1] - CLOCK_OPTIONS[0]}
+            onChange={(clockSec) => updateSettings({ clockSec })}
+          />
+          <p className="hint">En red, es el tiempo con el que empiezan las salas que crees (se puede cambiar en la sala).</p>
+        </Section>
+        <Section title="Audio">
+          <Switch
+            id="cara-music"
+            label="Música en los duelos"
+            checked={settings.music}
+            onChange={(music) => updateSettings({ music })}
+          />
+          <Switch id="cara-sound" label="Sonidos" checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
+        </Section>
+        {nav}
+      </main>
+    );
+  }
 
   const validCode = isValidCode(code);
 
   return (
-    <main className="screen cara-home">
+    <main className="screen cara-home with-nav">
       <header className="home__header">
         <h1 className="logo cara-logo">
           Cara <span>a</span> Cara
@@ -153,21 +203,7 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
         </div>
       </Section>
 
-      <Section title="Tiempo por jugador">
-        <ClockChips value={settings.clockSec} onChange={(clockSec) => updateSettings({ clockSec })} />
-      </Section>
-
-      <Section title="Audio">
-        <Switch
-          id="cara-music"
-          label="Música en los duelos"
-          checked={settings.music}
-          onChange={(music) => updateSettings({ music })}
-        />
-        <Switch id="cara-sound" label="Sonidos" checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
-      </Section>
-
-      {menu}
+      {nav}
     </main>
   );
 }

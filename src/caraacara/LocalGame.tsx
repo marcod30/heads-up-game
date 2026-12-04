@@ -3,32 +3,33 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { findCard, findCategories } from './data';
 import { useDuelMusic, useDuelSounds, useEngineState, useFrame, useLocalEngine, usePreload } from './hooks';
 import { CardImage } from './media';
-import { remainingAt, TURN_LEAD_MS, type DuelPublic, type RoomState } from './net/protocol';
-import { CategoryPicker, ClockChips, fmtClock, Section } from './ui';
+import { remainingAt, type DuelPublic, type RoomState } from './net/protocol';
+import { CategoryPicker, fmtClock, Section } from './ui';
 import { enterPortraitFullscreen, exitFullscreen } from './device';
 import type { CaraSettings } from './types';
 
 interface Props {
   settings: CaraSettings;
-  onSettings: (patch: Partial<CaraSettings>) => void;
   onExit: () => void;
 }
 
+const NAMES: [string, string] = ['Jugador 1', 'Jugador 2'];
+/** Pausa tras un acierto antes de que empiece a correr el reloj del rival. */
+const LOCAL_TURN_PAUSE_MS = 2000;
+
 /** Modo de un solo móvil: configuración, duelo a pantalla partida y resultado. */
-export function LocalGame({ settings, onSettings, onExit }: Props) {
+export function LocalGame({ settings, onExit }: Props) {
   const [playing, setPlaying] = useState(false);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
-  const [names, setNames] = useState<[string, string]>(['Jugador 1', 'Jugador 2']);
   const [match, setMatch] = useState(0);
   const ready = usePreload(categoryIds);
   const cardCount = findCategories(categoryIds).reduce((n, c) => n + c.cards.length, 0);
 
   if (playing) {
-    const clean: [string, string] = [names[0].trim() || 'Jugador 1', names[1].trim() || 'Jugador 2'];
     return (
       <LocalMatch
         key={match}
-        names={clean}
+        names={NAMES}
         categoryIds={categoryIds}
         settings={settings}
         onRematch={() => setMatch((m) => m + 1)}
@@ -56,24 +57,7 @@ export function LocalGame({ settings, onSettings, onExit }: Props) {
         que ves y toca <strong>¡Acierto!</strong> para parar tu reloj y pasarle el turno al rival.
       </p>
 
-      <Section title="Jugadores">
-        <div className="names">
-          {[0, 1].map((i) => (
-            <input
-              key={i}
-              className="text-input"
-              value={names[i]}
-              maxLength={20}
-              aria-label={`Nombre del jugador ${i + 1}`}
-              onChange={(e) => setNames((n) => (i === 0 ? [e.target.value, n[1]] : [n[0], e.target.value]))}
-            />
-          ))}
-        </div>
-      </Section>
-
-      <Section title="Tiempo por jugador">
-        <ClockChips value={settings.clockSec} onChange={(clockSec) => onSettings({ clockSec })} />
-      </Section>
+      <p className="summary-line">⏱️ {settings.clockSec} s por jugador · se cambia en Ajustes</p>
 
       <Section title="Categorías">
         <CategoryPicker selected={categoryIds} onChange={setCategoryIds} />
@@ -108,12 +92,11 @@ interface MatchProps {
 }
 
 function LocalMatch({ names, categoryIds, settings, onRematch, onSetup, onExit }: MatchProps) {
-  const engine = useLocalEngine(names, {
-    variant: 'clock',
-    format: 'knockout',
-    clockSec: settings.clockSec,
-    categoryIds,
-  });
+  const engine = useLocalEngine(
+    names,
+    { variant: 'clock', format: 'knockout', clockSec: settings.clockSec, categoryIds },
+    LOCAL_TURN_PAUSE_MS,
+  );
   const state = useEngineState(engine);
 
   useEffect(() => {
@@ -200,7 +183,9 @@ function Half({ id, top, d, t, name, onCorrect, onPass }: HalfProps) {
   const running = active && started && t >= d.runningSince;
   const locked = !!d.lock && d.lock.playerId === id && t < d.lock.until;
   const last = d.answers[d.answers.length - 1];
-  const justAnswered = !!last && last.playerId === id && d.active !== id && t < d.runningSince - TURN_LEAD_MS + 1200;
+  // Pausa tras un acierto: el que acierta ve su respuesta y el rival se prepara (ningún reloj corre).
+  const justAnswered = !!last && last.playerId === id && d.active !== id && t < d.runningSince;
+  const paused = active && started && t < d.runningSince;
   const card = findCard(d.cardId);
   const lockedCard = findCard(d.lock?.cardId);
 
@@ -223,6 +208,15 @@ function Half({ id, top, d, t, name, onCorrect, onPass }: HalfProps) {
         <p className="lock__answer">Era: {lockedCard?.answer}</p>
         <p className="lock__count">{Math.ceil((d.lock!.until - t) / 1000)}</p>
       </div>
+    );
+  } else if (paused) {
+    body = (
+      <>
+        <p className="half__big">¡Te toca!</p>
+        <p key={Math.ceil((d.runningSince - t) / 1000)} className="half__count half__count--small">
+          {Math.ceil((d.runningSince - t) / 1000)}
+        </p>
+      </>
     );
   } else if (active && card) {
     body = <CardImage key={card.id} card={card} className="half__img" />;

@@ -83,6 +83,8 @@
 .half__img.card-img--emoji { font-size: min(80cqh, 70cqw); }
 .half__img.card-img--photo { max-height: 100cqh; }
 .half__count { margin: 0; font-family: var(--display); font-size: min(50cqh, 40cqw); line-height: 1; color: var(--yellow); animation: pop 0.4s ease-out; }
+.half__count--small { font-size: min(30cqh, 24cqw); }
+.summary-line { margin: 0 4px; color: var(--muted); font-size: 0.9rem; }
 .half__note { margin: 4px 0 0; color: var(--muted); font-size: 1.05rem; }
 .half__big { margin: 0; font-family: var(--display); font-size: min(14cqw, 30cqh); }
 .half__big--ok { color: #86efac; animation: pop 0.25s ease-out; }
