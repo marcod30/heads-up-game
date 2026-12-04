@@ -4,6 +4,7 @@ import { findCategories } from './data';
 import { preloadImages } from './media';
 import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
+import { buzzer, ding } from './sfx';
 import { vibrate } from '../lib/utils';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
 import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
@@ -169,7 +170,7 @@ export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, playing:
   }, [hot]);
 }
 
-/** Sonidos y vibración ante los cambios del duelo (aciertos, pases, fallos, últimos segundos y final). */
+/** Sonidos y vibración ante los cambios del duelo: «¡ding!» al acertar, zumbador al pasar o fallar, tic en los últimos segundos y final. */
 export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow: number) {
   const prev = useRef<DuelPublic | null>(null);
   const lastTick = useRef<number | null>(null);
@@ -181,10 +182,10 @@ export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow
       sounds.end();
       vibrate([80, 60, 80]);
     } else if (duel.active !== p.active) {
-      sounds.correct();
+      ding();
       vibrate(60);
     } else if (duel.lock && duel.lock !== p.lock && (!p.lock || p.lock.until !== duel.lock.until)) {
-      sounds.pass();
+      buzzer();
       vibrate([30, 40, 30]);
     }
   }, [enabled, duel]);

@@ -4,21 +4,20 @@ import { audioContext } from '../lib/sound';
 // no hay ficheros que descargar ni derechos de terceros.
 //
 // Ambiente de suspense de concurso: bajo pulsante en La menor con giro frigio (Am – Am – B♭ – E),
-// un reloj que hace tic-tac, latidos de corazón, un colchón oscuro y notas disonantes (segundas menores).
+// un reloj que hace tic-tac, latidos de corazón y un colchón oscuro.
 // Cuando a alguien le quedan menos de 10 s todo se acelera, el bajo pasa a semicorcheas,
 // el corazón late en cada pulso y entra un redoble que crece.
 
 interface Bar {
   bass: number;
   pad: number[];
-  stab: number;
 }
 
 const BARS: Bar[] = [
-  { bass: 45, pad: [57, 60, 64], stab: 76 }, // Am
-  { bass: 45, pad: [57, 60, 64], stab: 72 }, // Am
-  { bass: 46, pad: [58, 62, 65], stab: 77 }, // B♭ (segunda menor: la más inquietante)
-  { bass: 40, pad: [56, 59, 64], stab: 80 }, // E (con sol sostenido: pide volver a La menor)
+  { bass: 45, pad: [57, 60, 64] }, // Am
+  { bass: 45, pad: [57, 60, 64] }, // Am
+  { bass: 46, pad: [58, 62, 65] }, // B♭ (a un semitono de La: el giro más inquietante)
+  { bass: 40, pad: [56, 59, 64] }, // E (con sol sostenido: pide volver a La menor)
 ];
 const BPM = 96;
 const BPM_HOT = 126;
@@ -120,9 +119,6 @@ export class DuelMusic {
     if (hot ? s % 4 === 0 : s === 0 || s === 8) this.heart(t, 1);
     if (hot ? s % 4 === 1 : s === 3 || s === 11) this.heart(t, 0.6);
 
-    // Nota disonante (segunda menor) al empezar los compases pares
-    if (s === 0 && (hot || Math.floor(step / 16) % 2 === 1)) this.stab(freq(bar.stab), t);
-
     // Redoble que crece durante cada compás cuando queda poco tiempo
     if (hot) this.snare(t, 0.04 + (s / 15) * 0.16);
   }
@@ -187,18 +183,6 @@ export class DuelMusic {
     const click = this.filter('lowpass', 900, 1);
     click.connect(this.env(t, 0.12 * strength, 0.05, 0.002));
     this.noiseSource(t, 0.06).connect(click);
-  }
-
-  private stab(f: number, t: number) {
-    // Dos notas a un semitono: el choque crea inquietud.
-    for (const [mult, detune] of [
-      [1, 0],
-      [Math.pow(2, 1 / 12), 6],
-    ] as const) {
-      const flt = this.filter('lowpass', 2600, 1);
-      flt.connect(this.env(t, 0.045, 1.4, 0.03));
-      this.osc('sawtooth', f * mult, t, 1.4, flt, detune);
-    }
   }
 
   private snare(t: number, peak: number) {
