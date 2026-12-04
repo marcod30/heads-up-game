@@ -4,6 +4,24 @@ Juego web de adivinar palabras para jugar en grupo con el móvil, al estilo *Hea
 
 Es una PWA hecha con React, Vite y TypeScript, sin backend: se juega desde el navegador, se puede instalar en el móvil y funciona sin conexión.
 
+## Cara a Cara
+
+Segundo juego de la app, accesible desde el menú (☰) de arriba a la derecha. Son duelos de imágenes contrarreloj: cada jugador tiene su propio reloj (30–90 s), que solo corre en su turno. Al acertar, el reloj se para y le toca al rival; pasar o fallar bloquea al jugador 3 s mientras su reloj sigue corriendo. Pierde quien se queda sin tiempo.
+
+- **En este móvil** (funciona sin internet): dos jugadores frente a frente con la pantalla partida. Se responde en voz alta y se toca «¡Acierto!».
+- **En red** (sala con código o QR): el host elige categorías, tiempo y modo, y los duelos se sortean.
+  - *En voz alta*: se responde hablando y el resto de jugadores vota si la respuesta era buena o mala; el recuento se ve al final.
+  - *4 opciones*: el jugador toca la respuesta correcta.
+  - Formato: *eliminatoria* o *rey de la pista*.
+
+El modo en red usa WebRTC con [PeerJS](https://peerjs.com/): el servidor público de PeerJS solo sirve para que los móviles se encuentren; después los datos van directos entre ellos. Hace falta que estén en la misma Wi-Fi (o conectados al punto de acceso de un móvil que comparta datos). El móvil del host guarda la partida: si se cierra, la sala termina.
+
+La música de los duelos se sintetiza con Web Audio (no hay archivos de audio).
+
+### Añadir categorías con fotos
+
+Las categorías están en `src/caraacara/data.ts`. Las de serie usan emojis; para usar fotos, guárdalas en `public/img/<categoría>/` (mejor `.webp`, unos 600 px y menos de 80 KB) y crea la categoría con `photoCards()`. Se descargan antes de cada partida y quedan guardadas para jugar sin conexión. Usa solo imágenes propias o con licencia libre.
+
 ## Desarrollo
 
 ```bash

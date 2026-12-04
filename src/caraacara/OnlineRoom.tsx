@@ -1,0 +1,607 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { toDataURL } from 'qrcode';
+import { useWakeLock } from '../hooks/useWakeLock';
+import { findCard, findCategories } from './data';
+import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
+import { CardImage } from './media';
+import { remainingAt, TURN_LEAD_MS, type DuelPublic, type RoomState } from './net/protocol';
+import { joinUrl } from './net/roomLink';
+import { playerId } from './settings';
+import { CategoryPicker, ClockChips, fmtClock, Section, Segmented } from './ui';
+import type { CaraSettings } from './types';
+
+interface EntryProps {
+  name: string;
+  settings: CaraSettings;
+  onExit: () => void;
+}
+
+export function HostRoom({ name, settings, onExit }: EntryProps) {
+  const me = useMemo(playerId, []);
+  const room = useHostRoom(me, name, {
+    variant: 'clock',
+    format: 'knockout',
+    clockSec: settings.clockSec,
+    categoryIds: [],
+  });
+  return <RoomScreen room={room} settings={settings} onExit={onExit} />;
+}
+
+export function JoinRoom({ code, name, settings, onExit }: EntryProps & { code: string }) {
+  const me = useMemo(playerId, []);
+  const room = useClientRoom(code, me, name);
+  return <RoomScreen room={room} settings={settings} onExit={onExit} />;
+}
+
+interface ScreenProps {
+  room: RoomHandle;
+  settings: CaraSettings;
+  onExit: () => void;
+}
+
+function RoomScreen({ room, settings, onExit }: ScreenProps) {
+  const { state, status } = room;
+  useWakeLock(true);
+  usePreload(state?.config.categoryIds ?? []);
+
+  if (status === 'notfound') {
+    return (
+      <Problem title={`No hay ninguna sala ${room.code}`} onExit={onExit} onRetry={room.retry}>
+        Comprueba el código. Si el host acaba de crearla, espera unos segundos y vuelve a intentarlo.
+      </Problem>
+    );
+  }
+  if (status === 'ended' && !room.isHost) {
+    return (
+      <Problem title="Se ha cerrado la sala" onExit={onExit}>
+        {room.byeReason ?? 'Se ha perdido la conexión con el host.'}
+      </Problem>
+    );
+  }
+  if (status === 'error') {
+    return (
+      <Problem title="No se ha podido conectar" onExit={onExit} onRetry={room.retry}>
+        Comprobad que todos los móviles tienen internet y están en la misma Wi-Fi. Algunas redes (de invitados, de
+        hoteles…) no dejan que los móviles se hablen entre sí: en ese caso, compartid datos desde uno de los móviles y
+        conectaos todos a él.
+      </Problem>
+    );
+  }
+  if (!state) {
+    return (
+      <main className="screen cara-center">
+        <div className="spinner" aria-hidden />
+        <p>Conectando con la sala {room.code}…</p>
+        <button className="btn-ghost" onClick={onExit}>
+          Cancelar
+        </button>
+      </main>
+    );
+  }
+
+  let content: ReactNode;
+  if (state.phase === 'lobby') content = <Lobby room={room} state={state} onExit={onExit} />;
+  else if (state.phase === 'duel') content = <OnlineDuel room={room} state={state} settings={settings} />;
+  else if (state.phase === 'duelOver') content = <DuelOver room={room} state={state} />;
+  else content = <Final room={room} state={state} onExit={onExit} />;
+
+  return (
+    <>
+      {status === 'reconnecting' && <div className="net-banner">Reconectando con la sala…</div>}
+      {content}
+    </>
+  );
+}
+
+function Problem({
+  title,
+  children,
+  onExit,
+  onRetry,
+}: {
+  title: string;
+  children: ReactNode;
+  onExit: () => void;
+  onRetry?: () => void;
+}) {
+  return (
+    <main className="screen cara-center">
+      <p className="cara-center__emoji" aria-hidden>
+        📵
+      </p>
+      <h1 className="page-title">{title}</h1>
+      <p className="hint">{children}</p>
+      {onRetry && (
+        <button className="btn-start" onClick={onRetry}>
+          Reintentar
+        </button>
+      )}
+      <button className="btn-ghost" onClick={onExit}>
+        Volver
+      </button>
+    </main>
+  );
+}
+
+const nameOf = (state: RoomState, id: string | null | undefined) =>
+  state.players.find((p) => p.id === id)?.name ?? '¿?';
+
+/** Botón de salir que pide un segundo toque para confirmar. */
+function LeaveButton({ onLeave, label = 'Salir de la sala' }: { onLeave: () => void; label?: string }) {
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    if (!armed) return;
+    const id = setTimeout(() => setArmed(false), 3000);
+    return () => clearTimeout(id);
+  }, [armed]);
+  return (
+    <button className={`btn-ghost ${armed ? 'btn-ghost--danger' : ''}`} onClick={() => (armed ? onLeave() : setArmed(true))}>
+      {armed ? '¿Seguro? Toca otra vez' : label}
+    </button>
+  );
+}
+
+// ---------- Sala de espera ----------
+
+function RoomQr({ url }: { url: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    toDataURL(url, { margin: 1, width: 240, color: { dark: '#14121f', light: '#ffffff' } })
+      .then((s) => !cancelled && setSrc(s))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+  return src ? <img className="qr" src={src} alt="Código QR para unirse a la sala" /> : <div className="qr qr--empty" />;
+}
+
+function ShareButton({ url, code }: { url: string; code: string }) {
+  const [copied, setCopied] = useState(false);
+  const share = async () => {
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Cara a Cara', text: `Únete a mi sala de Cara a Cara: ${code}`, url });
+        return;
+      }
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      /* cancelado */
+    }
+  };
+  return (
+    <button className="mini-btn" onClick={() => void share()}>
+      {copied ? '¡Enlace copiado!' : '🔗 Compartir enlace'}
+    </button>
+  );
+}
+
+function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; onExit: () => void }) {
+  const { engine, isHost } = room;
+  const c = state.config;
+  const contenders = state.players.filter((p) => p.online);
+  const cats = findCategories(c.categoryIds);
+  const ready = engine?.canStart() ?? false;
+  const reason =
+    contenders.length < 2 ? 'Hace falta al menos otro jugador.' : cats.length === 0 ? 'Elige al menos una categoría.' : '';
+  const url = room.code ? joinUrl(room.code) : '';
+
+  return (
+    <main className="screen cara-setup lobby">
+      <h1 className="page-title">Sala</h1>
+
+      {isHost ? (
+        <div className="room-code-box">
+          <div className="room-code-box__text">
+            <span className="hint">Código de la sala</span>
+            <span className="room-code">{room.status === 'open' ? room.code : '····'}</span>
+            {room.status === 'open' ? (
+              <ShareButton url={url} code={room.code} />
+            ) : (
+              <span className="hint">Abriendo la sala…</span>
+            )}
+          </div>
+          {room.status === 'open' && <RoomQr url={url} />}
+        </div>
+      ) : (
+        <p className="room-code-line">
+          Sala <strong>{room.code}</strong>
+        </p>
+      )}
+
+      <Section title={`Jugadores (${contenders.length})`}>
+        <ul className="player-list">
+          {contenders.map((p) => (
+            <li key={p.id} className="player-list__item">
+              <span className="avatar" aria-hidden>
+                {p.name.slice(0, 1).toUpperCase()}
+              </span>
+              <span className="player-list__name">
+                {p.name}
+                {p.id === room.me && <span className="tag">Tú</span>}
+                {p.id === state.hostId && <span className="tag tag--host">Host</span>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      </Section>
+
+      {isHost && engine ? (
+        <>
+          <Section title="Modo de juego">
+            <Segmented
+              label="Modo de juego"
+              value={c.variant}
+              onChange={(variant) => engine.setConfig({ variant })}
+              options={[
+                { value: 'clock', label: '🗣️ En voz alta', desc: 'Se responde hablando; el resto vota si vale.' },
+                { value: 'quiz', label: '🔢 4 opciones', desc: 'Toca la respuesta correcta entre cuatro.' },
+              ]}
+            />
+          </Section>
+          <Section title="Duelos">
+            <Segmented
+              label="Formato de los duelos"
+              value={c.format}
+              onChange={(format) => engine.setConfig({ format })}
+              options={[
+                { value: 'knockout', label: '🏆 Eliminatoria', desc: 'Quien pierde queda fuera.' },
+                { value: 'king', label: '👑 Rey de la pista', desc: 'El ganador se queda y recibe al siguiente.' },
+              ]}
+            />
+          </Section>
+          <Section title="Tiempo por jugador">
+            <ClockChips value={c.clockSec} onChange={(clockSec) => engine.setConfig({ clockSec })} />
+          </Section>
+          <Section title="Categorías">
+            <CategoryPicker selected={c.categoryIds} onChange={(categoryIds) => engine.setConfig({ categoryIds })} />
+          </Section>
+
+          <div className="play-bar play-bar--visible play-bar--bottom">
+            <button className="btn-start play-bar__go" disabled={!ready} onClick={() => engine.start()}>
+              ¡Empezar!
+              <span className="play-bar__meta">{reason || `${contenders.length} jugadores · ${c.clockSec} s`}</span>
+            </button>
+          </div>
+        </>
+      ) : (
+        <Section title="Partida">
+          <div className="summary">
+            <p>{c.variant === 'clock' ? '🗣️ En voz alta, con votos' : '🔢 4 opciones'}</p>
+            <p>{c.format === 'knockout' ? '🏆 Eliminatoria' : '👑 Rey de la pista'}</p>
+            <p>⏱️ {c.clockSec} s por jugador</p>
+            <p>{cats.length ? cats.map((x) => `${x.emoji} ${x.name}`).join(' · ') : 'Categorías sin elegir'}</p>
+          </div>
+          <p className="waiting">Esperando a que {nameOf(state, state.hostId)} empiece la partida…</p>
+        </Section>
+      )}
+
+      <LeaveButton onLeave={onExit} label={isHost ? 'Cerrar la sala' : 'Salir de la sala'} />
+    </main>
+  );
+}
+
+// ---------- Duelo ----------
+
+function Scoreboard({ state, d, now, me }: { state: RoomState; d: DuelPublic; now: number; me: string }) {
+  return (
+    <div className="scoreboard">
+      {[d.a, d.b].map((id) => {
+        const ms = remainingAt(d, id, now);
+        const active = d.active === id && !d.winner && now >= d.startsAt;
+        return (
+          <div
+            key={id}
+            className={`score ${active ? 'score--active' : ''} ${active && ms < 10000 ? 'score--hot' : ''}`}
+          >
+            <span className="score__name">
+              {nameOf(state, id)}
+              {id === me && ' (tú)'}
+            </span>
+            <span className="score__clock">{fmtClock(ms)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomState; settings: CaraSettings }) {
+  const d = state.duel!;
+  useFrame(true);
+  const now = room.hostNow();
+  useDuelMusic(settings.music, d, !d.winner, now);
+  useDuelSounds(settings.sound, d, now);
+
+  const me = room.me;
+  const isDuelist = me === d.a || me === d.b;
+  const myTurn = d.active === me;
+  const started = now >= d.startsAt;
+  const running = started && now >= d.runningSince;
+  const locked = !!d.lock && now < d.lock.until;
+  const card = findCard(d.cardId);
+  const quiz = state.config.variant === 'quiz';
+  const activeName = nameOf(state, d.active);
+
+  // Respuesta acertada justo antes del cambio de turno
+  const flashUntil = d.runningSince - TURN_LEAD_MS + 1300;
+  const lastAnswer = d.answers[d.answers.length - 1];
+  const flash =
+    now < flashUntil
+      ? quiz
+        ? d.lastPick?.correct
+          ? { who: d.lastPick.playerId, answer: d.lastPick.answer }
+          : null
+        : lastAnswer
+          ? { who: lastAnswer.playerId, answer: findCard(lastAnswer.cardId)?.answer ?? '' }
+          : null
+      : null;
+
+  let center: ReactNode;
+  if (!started) {
+    center = (
+      <div className="duel-intro">
+        <p className="duel-intro__vs">
+          {nameOf(state, d.a)} <span>vs</span> {nameOf(state, d.b)}
+        </p>
+        <p key={Math.ceil((d.startsAt - now) / 1000)} className="half__count">
+          {Math.ceil((d.startsAt - now) / 1000)}
+        </p>
+        <p className="half__note">{myTurn ? '¡Empiezas tú!' : `Empieza ${activeName}`}</p>
+      </div>
+    );
+  } else if (locked) {
+    const lc = findCard(d.lock!.cardId);
+    const mine = d.lock!.playerId === me;
+    const who = nameOf(state, d.lock!.playerId);
+    const title =
+      d.lock!.reason === 'pass'
+        ? mine
+          ? 'Pasas'
+          : `${who} pasa`
+        : `${mine ? 'Fallas' : `${who} falla`}: «${d.lock!.picked}»`;
+    center = (
+      <div className="lock">
+        {lc && <CardImage card={lc} className="lock__img" />}
+        <p className="lock__title">{title}</p>
+        <p className="lock__answer">Era: {lc?.answer}</p>
+        <p className="lock__count">{Math.ceil((d.lock!.until - now) / 1000)}</p>
+      </div>
+    );
+  } else {
+    center = (
+      <>
+        <p className={`turn ${myTurn ? 'turn--me' : ''}`}>{myTurn ? '¡Tu turno!' : `Turno de ${activeName}`}</p>
+        {card && <CardImage key={card.id} card={card} className="duel-img" />}
+        {flash && (
+          <p className="flash-ok">
+            ✓ {nameOf(state, flash.who)}: {flash.answer}
+          </p>
+        )}
+      </>
+    );
+  }
+
+  let controls: ReactNode = null;
+  if (started && !locked && myTurn) {
+    controls = quiz ? (
+      <div className="options">
+        {d.options?.map((o) => (
+          <button key={o} className="option" disabled={!running} onClick={() => room.act({ type: 'pick', answer: o })}>
+            {o}
+          </button>
+        ))}
+        <button className="act act--pass options__pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
+          Pasar
+        </button>
+      </div>
+    ) : (
+      <div className="acts">
+        <button className="act act--pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
+          Pasar
+        </button>
+        <button className="act act--ok" disabled={!running} onClick={() => room.act({ type: 'correct' })}>
+          ¡Lo sé!
+        </button>
+      </div>
+    );
+  } else if (started && quiz && !locked) {
+    controls = (
+      <div className="options options--readonly">
+        {d.options?.map((o) => (
+          <span key={o} className="option">
+            {o}
+          </span>
+        ))}
+      </div>
+    );
+  } else if (!quiz && !isDuelist) {
+    controls = <VotePanel room={room} state={state} d={d} />;
+  }
+
+  return (
+    <main className="screen online-duel">
+      <p className="duel-meta">
+        Duelo {state.duelNumber}
+        {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
+        {!isDuelist && ' · Eres juez'}
+      </p>
+      <Scoreboard state={state} d={d} now={now} me={me} />
+      <div className="duel-center">{center}</div>
+      <div className="duel-controls">{controls}</div>
+    </main>
+  );
+}
+
+function VotePanel({ room, state, d }: { room: RoomHandle; state: RoomState; d: DuelPublic }) {
+  const last = d.answers[d.answers.length - 1];
+  if (!last) {
+    return <p className="hint vote-hint">Cuando alguien diga su respuesta y pare el reloj, podrás votar si era buena.</p>;
+  }
+  const card = findCard(last.cardId);
+  const mine = last.votes[room.me];
+  const votes = Object.values(last.votes);
+  const good = votes.filter((v) => v === 'good').length;
+  const bad = votes.length - good;
+  return (
+    <div className="vote">
+      <p className="vote__q">¿Ha acertado {nameOf(state, last.playerId)}?</p>
+      <p className="vote__answer">
+        Respuesta: <strong>{card?.answer}</strong>
+      </p>
+      <div className="vote__btns">
+        <button
+          className={`vote__btn vote__btn--good ${mine === 'good' ? 'vote__btn--on' : ''}`}
+          onClick={() => room.act({ type: 'vote', seq: last.seq, value: 'good' })}
+        >
+          👍 Buena · {good}
+        </button>
+        <button
+          className={`vote__btn vote__btn--bad ${mine === 'bad' ? 'vote__btn--on' : ''}`}
+          onClick={() => room.act({ type: 'vote', seq: last.seq, value: 'bad' })}
+        >
+          👎 Mala · {bad}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ---------- Fin de duelo y final ----------
+
+function DuelOver({ room, state }: { room: RoomHandle; state: RoomState }) {
+  const d = state.duel!;
+  const winner = d.winner!;
+  const loser = winner === d.a ? d.b : d.a;
+  const quiz = state.config.variant === 'quiz';
+  const left = state.players.filter((p) => !p.out && !p.spectator).length;
+  const upcoming = state.next
+    ? `A continuación: ${nameOf(state, state.next[0])} vs ${nameOf(state, state.next[1])}`
+    : state.config.format === 'knockout' && left > 1
+      ? 'Siguiente ronda'
+      : 'Se acabaron los duelos';
+
+  return (
+    <main className="screen results cara-results">
+      <div className="results__score">
+        <span className="results__trophy" aria-hidden>
+          {winner === room.me ? '🏆' : loser === room.me ? '⌛' : '⚔️'}
+        </span>
+        <span className="results__label">
+          {winner === room.me ? '¡Has ganado el duelo!' : `Gana ${nameOf(state, winner)}`}
+        </span>
+        <span className="results__sub">
+          {nameOf(state, loser)} se ha quedado sin tiempo · a {nameOf(state, winner)} le sobraban{' '}
+          {fmtClock(d.remaining[winner])} s
+        </span>
+      </div>
+
+      {!quiz &&
+        [d.a, d.b].map((id) => {
+          const answers = d.answers.filter((r) => r.playerId === id);
+          return (
+            <section key={id} className="settings-group">
+              <h2 className="settings-group__title">
+                {nameOf(state, id)} · {answers.length} {answers.length === 1 ? 'respuesta' : 'respuestas'}
+              </h2>
+              <ul className="answer-list">
+                {answers.map((r) => {
+                  const v = Object.values(r.votes);
+                  const good = v.filter((x) => x === 'good').length;
+                  return (
+                    <li key={r.seq} className="answer-list__item">
+                      <span>{findCard(r.cardId)?.answer}</span>
+                      <span className="answer-list__votes">
+                        👍 {good} · 👎 {v.length - good}
+                      </span>
+                    </li>
+                  );
+                })}
+                {answers.length === 0 && <li className="answer-list__item answer-list__item--empty">Ninguna</li>}
+              </ul>
+            </section>
+          );
+        })}
+
+      {state.bye && state.config.format === 'knockout' && (
+        <p className="hint">{nameOf(state, state.bye)} pasa de ronda sin jugar (número impar de jugadores).</p>
+      )}
+
+      <div className="results__actions">
+        <p className="waiting">{upcoming}</p>
+        {room.isHost && room.engine ? (
+          <button className="btn-start" onClick={() => room.engine!.next()}>
+            {upcoming === 'Se acabaron los duelos' ? 'Ver la clasificación' : 'Siguiente duelo'}
+          </button>
+        ) : (
+          <p className="waiting">Esperando a {nameOf(state, state.hostId)}…</p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function Final({ room, state, onExit }: { room: RoomHandle; state: RoomState; onExit: () => void }) {
+  const quiz = state.config.variant === 'quiz';
+  const rows = [...state.players]
+    .filter((p) => !p.spectator)
+    .sort((a, b) => Number(b.id === state.champion) - Number(a.id === state.champion) || b.wins - a.wins || b.correct - a.correct);
+  return (
+    <main className="screen results cara-results">
+      <div className="results__score">
+        <span className="results__trophy" aria-hidden>
+          👑
+        </span>
+        <span className="results__label">
+          {state.champion === room.me ? '¡Has ganado la partida!' : `¡${nameOf(state, state.champion)} gana la partida!`}
+        </span>
+      </div>
+
+      <table className="standings">
+        <thead>
+          <tr>
+            <th scope="col">Jugador</th>
+            <th scope="col">Duelos</th>
+            <th scope="col">Aciertos</th>
+            {!quiz && <th scope="col">Votos</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((p) => (
+            <tr key={p.id} className={p.id === state.champion ? 'standings__champ' : ''}>
+              <td>
+                {p.name}
+                {p.id === room.me && ' (tú)'}
+              </td>
+              <td>{p.wins}</td>
+              <td>{p.correct}</td>
+              {!quiz && (
+                <td>
+                  👍 {p.good} · 👎 {p.bad}
+                </td>
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="results__actions">
+        {room.isHost && room.engine && (
+          <>
+            <button className="btn-start" onClick={() => room.engine!.start()}>
+              Jugar otra vez
+            </button>
+            <button className="btn-ghost" onClick={() => room.engine!.backToLobby()}>
+              Cambiar ajustes
+            </button>
+          </>
+        )}
+        {!room.isHost && <p className="waiting">Esperando a {nameOf(state, state.hostId)}…</p>}
+        <LeaveButton onLeave={onExit} label={room.isHost ? 'Cerrar la sala' : 'Salir de la sala'} />
+      </div>
+    </main>
+  );
+}

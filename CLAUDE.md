@@ -10,6 +10,6 @@
 
 ## Proyecto
 
-- Juego web (PWA) de adivinar palabras con el móvil: React + Vite + TypeScript, sin backend.
+- Juego web (PWA) de adivinar palabras con el móvil: React + Vite + TypeScript, sin backend propio. Incluye dos juegos: ¡Adivina! (`src/AdivinaApp.tsx`) y Cara a Cara (`src/caraacara/`); el modo en red de Cara a Cara usa PeerJS (WebRTC) con su servidor público de señalización.
 - `npm run build` ejecuta la comprobación de tipos (`tsc --noEmit`) y la build de Vite; debe pasar antes de proponer cambios.
 - Textos de la interfaz y documentación en español.

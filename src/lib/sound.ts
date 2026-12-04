@@ -12,6 +12,11 @@ export function unlockAudio(): void {
   }
 }
 
+/** Contexto de audio compartido (null hasta el primer toque). */
+export function audioContext(): AudioContext | null {
+  return ctx;
+}
+
 function tone(freq: number, start: number, dur: number, type: OscillatorType = 'sine', gain = 0.25): void {
   if (!ctx) return;
   const t = ctx.currentTime + start;
