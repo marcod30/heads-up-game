@@ -1,0 +1,207 @@
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { RoomEngine } from './engine';
+import { findCategories } from './data';
+import { preloadImages } from './media';
+import { DuelMusic } from './music';
+import { sounds } from '../lib/sound';
+import { vibrate } from '../lib/utils';
+import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
+import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
+
+/** Vuelve a pintar en cada fotograma mientras `active` (para los relojes). */
+export function useFrame(active: boolean): number {
+  const [t, setT] = useState(clockNow);
+  useEffect(() => {
+    if (!active) return;
+    let id = 0;
+    const loop = () => {
+      setT(clockNow());
+      id = requestAnimationFrame(loop);
+    };
+    id = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(id);
+  }, [active]);
+  return t;
+}
+
+export function useOnline(): boolean {
+  const [online, setOnline] = useState(() => navigator.onLine);
+  useEffect(() => {
+    const up = () => setOnline(true);
+    const down = () => setOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', down);
+    return () => {
+      window.removeEventListener('online', up);
+      window.removeEventListener('offline', down);
+    };
+  }, []);
+  return online;
+}
+
+/** Descarga las fotos de las categorías elegidas. Devuelve true cuando están listas. */
+export function usePreload(categoryIds: string[]): boolean {
+  const key = categoryIds.join(',');
+  const [readyKey, setReadyKey] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void preloadImages(findCategories(key ? key.split(',') : []).flatMap((c) => c.cards)).then(
+      () => !cancelled && setReadyKey(key),
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [key]);
+  return readyKey === key;
+}
+
+const noopSubscribe = () => () => {};
+const nullSnapshot = () => null;
+
+/** Hace avanzar los relojes del motor (fin de bloqueos y de tiempo). */
+function useEngineTicker(engine: RoomEngine | null) {
+  useEffect(() => {
+    if (!engine) return;
+    const id = setInterval(() => engine.tick(), 50);
+    return () => clearInterval(id);
+  }, [engine]);
+}
+
+export function useEngineState(engine: RoomEngine | null): RoomState | null {
+  return useSyncExternalStore(engine?.subscribe ?? noopSubscribe, engine?.getSnapshot ?? nullSnapshot);
+}
+
+/** Partida en un solo móvil: el motor vive aquí mismo, sin red. */
+export function useLocalEngine(names: [string, string], config: RoomConfig) {
+  const [engine] = useState(() => {
+    const e = new RoomEngine({ id: 'p1', name: names[0] }, config);
+    e.addPlayer('p2', names[1]);
+    return e;
+  });
+  useEngineTicker(engine);
+  return engine;
+}
+
+export interface RoomHandle {
+  state: RoomState | null;
+  status: NetStatus;
+  code: string;
+  me: string;
+  isHost: boolean;
+  /** Hora del host según este móvil. */
+  hostNow: () => number;
+  act: (a: Action) => void;
+  engine: RoomEngine | null;
+  byeReason: string | null;
+  retry: () => void;
+}
+
+export function useHostRoom(me: string, name: string, config: RoomConfig): RoomHandle {
+  const [room, setRoom] = useState<{ engine: RoomEngine; transport: HostTransport } | null>(null);
+  const [net, setNet] = useState<{ status: NetStatus; code: string }>({ status: 'connecting', code: '' });
+  const initial = useRef({ name, config });
+
+  useEffect(() => {
+    const engine = new RoomEngine({ id: me, name: initial.current.name }, initial.current.config);
+    const transport = new HostTransport(engine, (status, code) => setNet({ status, code }));
+    transport.start();
+    setRoom({ engine, transport });
+    return () => transport.close();
+  }, [me]);
+
+  useEngineTicker(room?.engine ?? null);
+  const state = useEngineState(room?.engine ?? null);
+
+  return {
+    state,
+    status: net.status,
+    code: net.code,
+    me,
+    isHost: true,
+    hostNow: clockNow,
+    act: (a) => room?.engine.handle(me, a),
+    engine: room?.engine ?? null,
+    byeReason: null,
+    retry: () => room?.transport.start(),
+  };
+}
+
+export function useClientRoom(code: string, me: string, name: string): RoomHandle {
+  const [state, setState] = useState<RoomState | null>(null);
+  const [status, setStatus] = useState<NetStatus>('connecting');
+  const [byeReason, setByeReason] = useState<string | null>(null);
+  const ref = useRef<ClientTransport | null>(null);
+
+  useEffect(() => {
+    const t = new ClientTransport(code, me, name, { onState: setState, onStatus: setStatus, onBye: setByeReason });
+    ref.current = t;
+    t.connect();
+    return () => t.close();
+  }, [code, me, name]);
+
+  return {
+    state,
+    status,
+    code,
+    me,
+    isHost: false,
+    hostNow: () => clockNow() + (ref.current?.offset ?? 0),
+    act: (a) => ref.current?.act(a),
+    engine: null,
+    byeReason,
+    retry: () => ref.current?.retry(),
+  };
+}
+
+/** Música durante el duelo; se acelera cuando al jugador activo le quedan menos de 10 s. */
+export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, playing: boolean, hostNow: number) {
+  const music = useRef<DuelMusic | null>(null);
+  const on = enabled && playing;
+  useEffect(() => {
+    if (!on) return;
+    music.current ??= new DuelMusic();
+    music.current.start();
+    return () => music.current?.stop();
+  }, [on]);
+  const hot = !!duel && !duel.winner && hostNow >= duel.startsAt && remainingAt(duel, duel.active, hostNow) < 10000;
+  useEffect(() => {
+    music.current?.setHot(hot);
+  }, [hot]);
+}
+
+/** Sonidos y vibración ante los cambios del duelo (aciertos, pases, fallos, últimos segundos y final). */
+export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow: number) {
+  const prev = useRef<DuelPublic | null>(null);
+  const lastTick = useRef<number | null>(null);
+  useEffect(() => {
+    const p = prev.current;
+    prev.current = duel;
+    if (!enabled || !duel || !p || p.a !== duel.a || p.b !== duel.b) return;
+    if (duel.winner && !p.winner) {
+      sounds.end();
+      vibrate([80, 60, 80]);
+    } else if (duel.active !== p.active) {
+      sounds.correct();
+      vibrate(60);
+    } else if (duel.lock && duel.lock !== p.lock && (!p.lock || p.lock.until !== duel.lock.until)) {
+      sounds.pass();
+      vibrate([30, 40, 30]);
+    }
+  }, [enabled, duel]);
+
+  // Tic en los últimos 5 segundos y en la cuenta atrás
+  const secs =
+    duel && !duel.winner
+      ? hostNow < duel.startsAt
+        ? Math.ceil((duel.startsAt - hostNow) / 1000)
+        : Math.ceil(remainingAt(duel, duel.active, hostNow) / 1000)
+      : null;
+  useEffect(() => {
+    if (!enabled || secs === null || secs === lastTick.current) return;
+    lastTick.current = secs;
+    if (duel && hostNow < duel.startsAt) {
+      if (secs <= 3 && secs > 0) sounds.tick();
+    } else if (secs <= 5 && secs > 0) sounds.tick();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, secs]);
+}
