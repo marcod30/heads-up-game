@@ -10,7 +10,8 @@ Segundo juego de la app, accesible desde el menú (☰) de arriba a la derecha. 
 
 - **En este móvil** (funciona sin internet): dos jugadores frente a frente con la pantalla partida. Se responde en voz alta y se toca «¡Acierto!».
 - **En red** (sala con código o QR): el host elige categorías, tiempo y modo, y los duelos se sortean.
-  - *En voz alta*: se responde hablando y el resto de jugadores vota si la respuesta era buena o mala; el recuento se ve al final.
+  - *En voz alta*: se responde hablando y el resto de jugadores vota si la respuesta era buena o mala; el recuento se ve al final. Tras un acierto hay una pausa de 2 s (se ve la respuesta) antes de que corra el reloj del rival.
+    - *Con juez* (activado por defecto, se cambia en la sala): en cada duelo, otro jugador hace de juez. Él ve la imagen, la respuesta y los botones de acierto y pasar; los del duelo solo ven la imagen y los relojes. El juez rota entre quienes no juegan; si no queda nadie disponible (por ejemplo, con dos jugadores), cada uno marca sus aciertos.
   - *4 opciones*: el jugador toca la respuesta correcta.
   - Formato: *eliminatoria* o *rey de la pista*.
 

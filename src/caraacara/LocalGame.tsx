@@ -14,8 +14,6 @@ interface Props {
 }
 
 const NAMES: [string, string] = ['Jugador 1', 'Jugador 2'];
-/** Pausa tras un acierto antes de que empiece a correr el reloj del rival. */
-const LOCAL_TURN_PAUSE_MS = 2000;
 
 /** Modo de un solo móvil: configuración, duelo a pantalla partida y resultado. */
 export function LocalGame({ settings, onExit }: Props) {
@@ -92,11 +90,13 @@ interface MatchProps {
 }
 
 function LocalMatch({ names, categoryIds, settings, onRematch, onSetup, onExit }: MatchProps) {
-  const engine = useLocalEngine(
-    names,
-    { variant: 'clock', format: 'knockout', clockSec: settings.clockSec, categoryIds },
-    LOCAL_TURN_PAUSE_MS,
-  );
+  const engine = useLocalEngine(names, {
+    variant: 'clock',
+    format: 'knockout',
+    clockSec: settings.clockSec,
+    categoryIds,
+    judge: false,
+  });
   const state = useEngineState(engine);
 
   useEffect(() => {

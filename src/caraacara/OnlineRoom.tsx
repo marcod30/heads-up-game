@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
+import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
 import { CardImage } from './media';
-import { remainingAt, TURN_LEAD_MS, type DuelPublic, type RoomState } from './net/protocol';
+import { remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
 import { CategoryPicker, ClockChips, fmtClock, Section, Segmented } from './ui';
@@ -23,6 +24,7 @@ export function HostRoom({ name, settings, onExit }: EntryProps) {
     format: 'knockout',
     clockSec: settings.clockSec,
     categoryIds: [],
+    judge: true,
   });
   return <RoomScreen room={room} settings={settings} onExit={onExit} />;
 }
@@ -242,6 +244,20 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
               ]}
             />
           </Section>
+          {c.variant === 'clock' && (
+            <Section title="Juez">
+              <Switch
+                id="room-judge"
+                label="Jugar con juez"
+                description="En cada duelo, otro jugador ve la respuesta y marca si aciertan o pasan. Los del duelo solo ven la imagen y los relojes."
+                checked={c.judge}
+                onChange={(judge) => engine.setConfig({ judge })}
+              />
+              {c.judge && contenders.length < 3 && (
+                <p className="hint">Para el juez hace falta un tercer jugador; con dos, cada uno marca sus aciertos.</p>
+              )}
+            </Section>
+          )}
           <Section title="Duelos">
             <Segmented
               label="Formato de los duelos"
@@ -270,7 +286,9 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
       ) : (
         <Section title="Partida">
           <div className="summary">
-            <p>{c.variant === 'clock' ? '🗣️ En voz alta, con votos' : '🔢 4 opciones'}</p>
+            <p>
+              {c.variant === 'quiz' ? '🔢 4 opciones' : c.judge ? '🗣️ En voz alta, con juez y votos' : '🗣️ En voz alta, con votos'}
+            </p>
             <p>{c.format === 'knockout' ? '🏆 Eliminatoria' : '👑 Rey de la pista'}</p>
             <p>⏱️ {c.clockSec} s por jugador</p>
             <p>{cats.length ? cats.map((x) => `${x.emoji} ${x.name}`).join(' · ') : 'Categorías sin elegir'}</p>
@@ -318,6 +336,7 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
 
   const me = room.me;
   const isDuelist = me === d.a || me === d.b;
+  const isJudge = !!d.judge && d.judge === me;
   const myTurn = d.active === me;
   const started = now >= d.startsAt;
   const running = started && now >= d.runningSince;
@@ -325,20 +344,16 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
   const card = findCard(d.cardId);
   const quiz = state.config.variant === 'quiz';
   const activeName = nameOf(state, d.active);
-
-  // Respuesta acertada justo antes del cambio de turno
-  const flashUntil = d.runningSince - TURN_LEAD_MS + 1300;
+  // En voz alta, marca el acierto o el pase el juez si lo hay; si no, el propio jugador activo.
+  const canMark = !quiz && (d.judge ? isJudge : myTurn);
+  // En voz alta: pausa tras un acierto (se ve la respuesta) antes de que corra el reloj del rival.
+  const paused = !quiz && started && !locked && !running;
   const lastAnswer = d.answers[d.answers.length - 1];
+
+  // 4 opciones: respuesta acertada justo antes del cambio de turno
+  const flashUntil = d.runningSince - turnLeadFor('quiz') + 1300;
   const flash =
-    now < flashUntil
-      ? quiz
-        ? d.lastPick?.correct
-          ? { who: d.lastPick.playerId, answer: d.lastPick.answer }
-          : null
-        : lastAnswer
-          ? { who: lastAnswer.playerId, answer: findCard(lastAnswer.cardId)?.answer ?? '' }
-          : null
-      : null;
+    quiz && now < flashUntil && d.lastPick?.correct ? { who: d.lastPick.playerId, answer: d.lastPick.answer } : null;
 
   let center: ReactNode;
   if (!started) {
@@ -371,6 +386,22 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
         <p className="lock__count">{Math.ceil((d.lock!.until - now) / 1000)}</p>
       </div>
     );
+  } else if (paused) {
+    const secs = Math.ceil((d.runningSince - now) / 1000);
+    center = (
+      <div className="turn-pause">
+        {lastAnswer && (
+          <p className="turn-pause__ok">
+            ✓ {lastAnswer.playerId === me ? 'Aciertas' : nameOf(state, lastAnswer.playerId)}:{' '}
+            <strong>{findCard(lastAnswer.cardId)?.answer}</strong>
+          </p>
+        )}
+        <p className={`turn ${myTurn ? 'turn--me' : ''}`}>{myTurn ? '¡Te toca!' : `Turno de ${activeName}`}</p>
+        <p key={secs} className="half__count">
+          {secs}
+        </p>
+      </div>
+    );
   } else {
     center = (
       <>
@@ -386,48 +417,63 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
   }
 
   let controls: ReactNode = null;
-  if (started && !locked && myTurn) {
-    controls = quiz ? (
-      <div className="options">
-        {d.options?.map((o) => (
-          <button key={o} className="option" disabled={!running} onClick={() => room.act({ type: 'pick', answer: o })}>
-            {o}
+  if (quiz) {
+    if (started && !locked && myTurn) {
+      controls = (
+        <div className="options">
+          {d.options?.map((o) => (
+            <button key={o} className="option" disabled={!running} onClick={() => room.act({ type: 'pick', answer: o })}>
+              {o}
+            </button>
+          ))}
+          <button className="act act--pass options__pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
+            Pasar
           </button>
-        ))}
-        <button className="act act--pass options__pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
-          Pasar
-        </button>
-      </div>
-    ) : (
-      <div className="acts">
-        <button className="act act--pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
-          Pasar
-        </button>
-        <button className="act act--ok" disabled={!running} onClick={() => room.act({ type: 'correct' })}>
-          ¡Lo sé!
-        </button>
-      </div>
-    );
-  } else if (started && quiz && !locked) {
-    controls = (
-      <div className="options options--readonly">
-        {d.options?.map((o) => (
-          <span key={o} className="option">
-            {o}
-          </span>
-        ))}
-      </div>
-    );
-  } else if (!quiz && !isDuelist) {
+        </div>
+      );
+    } else if (started && !locked) {
+      controls = (
+        <div className="options options--readonly">
+          {d.options?.map((o) => (
+            <span key={o} className="option">
+              {o}
+            </span>
+          ))}
+        </div>
+      );
+    }
+  } else if (isJudge) {
+    if (!locked) {
+      controls = <JudgePanel room={room} activeName={activeName} answer={running ? (card?.answer ?? null) : null} />;
+    }
+  } else if (canMark) {
+    if (started && !locked) {
+      controls = (
+        <div className="acts">
+          <button className="act act--pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
+            Pasar
+          </button>
+          <button className="act act--ok" disabled={!running} onClick={() => room.act({ type: 'correct' })}>
+            ¡Lo sé!
+          </button>
+        </div>
+      );
+    }
+  } else if (!isDuelist) {
     controls = <VotePanel room={room} state={state} d={d} />;
   }
+
+  let role = '';
+  if (isJudge) role = ' · ⚖️ Eres el juez';
+  else if (d.judge) role = ` · ⚖️ Juez: ${nameOf(state, d.judge)}`;
+  if (!isDuelist && !isJudge) role += ' · Eres público';
 
   return (
     <main className="screen online-duel">
       <p className="duel-meta">
         Duelo {state.duelNumber}
         {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
-        {!isDuelist && ' · Eres juez'}
+        {role}
       </p>
       <Scoreboard state={state} d={d} now={now} me={me} />
       <div className="duel-center">{center}</div>
@@ -436,10 +482,43 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
   );
 }
 
+/** Botones del juez: ve la respuesta y, tras oírla en voz alta, marca el acierto o el pase del jugador activo. */
+function JudgePanel({ room, activeName, answer }: { room: RoomHandle; activeName: string; answer: string | null }) {
+  const live = answer !== null;
+  return (
+    <div className="judge">
+      <p className="judge__q">{live ? `¿Lo ha dicho ${activeName}?` : `Eres el juez del duelo`}</p>
+      <p className="judge__answer">
+        {live ? (
+          <>
+            Respuesta: <strong>{answer}</strong>
+          </>
+        ) : (
+          'Cuando empiece el turno verás aquí la respuesta.'
+        )}
+      </p>
+      <div className="acts">
+        <button className="act act--pass" disabled={!live} onClick={() => room.act({ type: 'pass' })}>
+          Pasar
+        </button>
+        <button className="act act--ok" disabled={!live} onClick={() => room.act({ type: 'correct' })}>
+          ¡Acierto!
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function VotePanel({ room, state, d }: { room: RoomHandle; state: RoomState; d: DuelPublic }) {
   const last = d.answers[d.answers.length - 1];
   if (!last) {
-    return <p className="hint vote-hint">Cuando alguien diga su respuesta y pare el reloj, podrás votar si era buena.</p>;
+    return (
+      <p className="hint vote-hint">
+        {d.judge
+          ? 'Cuando el juez dé por buena una respuesta, podrás votar si lo era.'
+          : 'Cuando alguien diga su respuesta y pare el reloj, podrás votar si era buena.'}
+      </p>
+    );
   }
   const card = findCard(last.cardId);
   const mine = last.votes[room.me];

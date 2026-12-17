@@ -225,3 +225,16 @@ button.option:active { transform: scale(0.96); }
 .vote__btn--good.vote__btn--on { background: var(--ok); color: #052e16; }
 .vote__btn--bad.vote__btn--on { background: #ef4444; color: #fff; }
 .vote-hint { text-align: center; }
+.turn-pause { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.turn-pause__ok {
+  margin: 0; padding: 8px 16px; border-radius: 999px; background: #22c55e33; color: #86efac;
+  font-size: 1.15rem; animation: pop 0.25s ease-out;
+}
+.turn-pause__ok strong { color: #dcfce7; }
+.turn-pause .half__count { font-size: min(35cqh, 30cqw); }
+.judge { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 18px; background: var(--bg-2); text-align: center; box-shadow: inset 0 0 0 2px #ffcf3f55; }
+.judge__q, .judge__answer { margin: 0; }
+.judge__q { color: var(--muted); }
+.judge__answer { font-size: 1.25rem; min-height: 1.6em; }
+.judge__answer strong { color: var(--yellow); }
+.judge .acts { margin-top: 4px; }
