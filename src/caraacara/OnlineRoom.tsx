@@ -5,7 +5,7 @@ import { useWakeLock } from '../hooks/useWakeLock';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
 import { CardImage } from './media';
-import { remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
+import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
 import { CategoryPicker, ClockChips, fmtClock, Section, Segmented } from './ui';
@@ -25,6 +25,7 @@ export function HostRoom({ name, settings, onExit }: EntryProps) {
     clockSec: settings.clockSec,
     categoryIds: [],
     judge: true,
+    judgeId: null,
   });
   return <RoomScreen room={room} settings={settings} onExit={onExit} />;
 }
@@ -187,8 +188,17 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
   const contenders = state.players.filter((p) => p.online);
   const cats = findCategories(c.categoryIds);
   const ready = engine?.canStart() ?? false;
+  // Con dos jugadores no hay quien arbitre: el juez queda desactivado (sin perder la elección del host).
+  const judgeAvailable = contenders.length >= MIN_PLAYERS_FOR_JUDGE;
+  const withJudge = c.variant === 'clock' && c.judge && judgeAvailable;
+  const fixedJudge = withJudge ? c.judgeId : null;
   const reason =
     contenders.length < 2 ? 'Hace falta al menos otro jugador.' : cats.length === 0 ? 'Elige al menos una categoría.' : '';
+  const judgeSummary = !withJudge
+    ? null
+    : fixedJudge
+      ? `⚖️ Juez: ${nameOf(state, fixedJudge)} (no juega)`
+      : '⚖️ Juez por turnos: arbitra quien no juega el duelo';
   const url = room.code ? joinUrl(room.code) : '';
 
   return (
@@ -225,6 +235,7 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
                 {p.name}
                 {p.id === room.me && <span className="tag">Tú</span>}
                 {p.id === state.hostId && <span className="tag tag--host">Host</span>}
+                {p.id === fixedJudge && <span className="tag tag--judge">Juez</span>}
               </span>
             </li>
           ))}
@@ -249,12 +260,44 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
               <Switch
                 id="room-judge"
                 label="Jugar con juez"
-                description="En cada duelo, otro jugador ve la respuesta y marca si aciertan o pasan. Los del duelo solo ven la imagen y los relojes."
-                checked={c.judge}
+                description="El juez ve la respuesta y marca si aciertan o pasan. Los del duelo solo ven la imagen y los relojes."
+                checked={withJudge}
+                disabled={!judgeAvailable}
                 onChange={(judge) => engine.setConfig({ judge })}
               />
-              {c.judge && contenders.length < 3 && (
+              {!judgeAvailable && (
                 <p className="hint">Para el juez hace falta un tercer jugador; con dos, cada uno marca sus aciertos.</p>
+              )}
+              {withJudge && (
+                <>
+                  <div className="chips judge-pick" role="radiogroup" aria-label="Quién hace de juez">
+                    <button
+                      role="radio"
+                      aria-checked={!c.judgeId}
+                      className={`chip ${!c.judgeId ? 'chip--on' : ''}`}
+                      onClick={() => engine.setConfig({ judgeId: null })}
+                    >
+                      🔄 Por turnos
+                    </button>
+                    {contenders.map((p) => (
+                      <button
+                        key={p.id}
+                        role="radio"
+                        aria-checked={c.judgeId === p.id}
+                        className={`chip ${c.judgeId === p.id ? 'chip--on' : ''}`}
+                        onClick={() => engine.setConfig({ judgeId: p.id })}
+                      >
+                        {p.name}
+                        {p.id === room.me && ' (tú)'}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="hint">
+                    {c.judgeId
+                      ? `${nameOf(state, c.judgeId)} arbitra todos los duelos y no juega.`
+                      : 'En cada duelo arbitra uno de los que no juegan, por turnos.'}
+                  </p>
+                </>
               )}
             </Section>
           )}
@@ -279,16 +322,16 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
           <div className="play-bar play-bar--visible play-bar--bottom">
             <button className="btn-start play-bar__go" disabled={!ready} onClick={() => engine.start()}>
               ¡Empezar!
-              <span className="play-bar__meta">{reason || `${contenders.length} jugadores · ${c.clockSec} s`}</span>
+              <span className="play-bar__meta">{reason ||
+                  `${contenders.length - (fixedJudge ? 1 : 0)} jugadores${fixedJudge ? ' + juez' : ''} · ${c.clockSec} s`}</span>
             </button>
           </div>
         </>
       ) : (
         <Section title="Partida">
           <div className="summary">
-            <p>
-              {c.variant === 'quiz' ? '🔢 4 opciones' : c.judge ? '🗣️ En voz alta, con juez y votos' : '🗣️ En voz alta, con votos'}
-            </p>
+            <p>{c.variant === 'quiz' ? '🔢 4 opciones' : '🗣️ En voz alta, con votos'}</p>
+            {judgeSummary && <p>{judgeSummary}</p>}
             <p>{c.format === 'knockout' ? '🏆 Eliminatoria' : '👑 Rey de la pista'}</p>
             <p>⏱️ {c.clockSec} s por jugador</p>
             <p>{cats.length ? cats.map((x) => `${x.emoji} ${x.name}`).join(' · ') : 'Categorías sin elegir'}</p>

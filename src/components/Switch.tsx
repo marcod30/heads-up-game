@@ -4,10 +4,11 @@ interface Props {
   onChange: (checked: boolean) => void;
   label: string;
   description?: string;
+  disabled?: boolean;
 }
 
 /** Interruptor accesible: toda la fila es pulsable. */
-export function Switch({ id, checked, onChange, label, description }: Props) {
+export function Switch({ id, checked, onChange, label, description, disabled }: Props) {
   return (
     <button
       type="button"
@@ -16,6 +17,7 @@ export function Switch({ id, checked, onChange, label, description }: Props) {
       aria-labelledby={`${id}-label`}
       aria-describedby={description ? `${id}-desc` : undefined}
       className="setting-row setting-row--switch"
+      disabled={disabled}
       onClick={() => onChange(!checked)}
     >
       <span className="setting-row__text">

@@ -96,6 +96,7 @@ function LocalMatch({ names, categoryIds, settings, onRematch, onSetup, onExit }
     clockSec: settings.clockSec,
     categoryIds,
     judge: false,
+    judgeId: null,
   });
   const state = useEngineState(engine);
 

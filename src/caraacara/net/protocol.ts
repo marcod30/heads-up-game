@@ -11,8 +11,10 @@ export interface RoomConfig {
   format: Format;
   clockSec: number;
   categoryIds: string[];
-  /** Solo variante reloj: un tercer jugador (distinto en cada duelo) decide si la respuesta vale. */
+  /** Solo variante reloj: un tercer jugador decide si la respuesta vale. */
   judge: boolean;
+  /** Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo. */
+  judgeId: string | null;
 }
 
 export interface PlayerPublic {
@@ -117,6 +119,9 @@ export const CLOCK_TURN_PAUSE_MS = 2000;
 export function turnLeadFor(variant: Variant): number {
   return variant === 'clock' ? CLOCK_TURN_PAUSE_MS : TURN_LEAD_MS;
 }
+
+/** Jugadores conectados que hacen falta para poder jugar con juez. */
+export const MIN_PLAYERS_FOR_JUDGE = 3;
 
 /** El juez solo tiene sentido en la variante reloj. */
 export function usesJudge(config: RoomConfig): boolean {

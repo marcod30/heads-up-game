@@ -170,6 +170,8 @@
 }
 .tag { padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; color: var(--bg); background: var(--muted); }
 .tag--host { background: var(--yellow); }
+.tag--judge { background: #c4b5fd; }
+.judge-pick { margin-top: 10px; }
 .summary { display: grid; gap: 6px; padding: 14px 16px; border-radius: 16px; background: var(--bg-2); }
 .summary p { margin: 0; }
 .waiting { margin: 4px; text-align: center; color: var(--muted); }
