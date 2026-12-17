@@ -11,6 +11,10 @@ export interface RoomConfig {
   format: Format;
   clockSec: number;
   categoryIds: string[];
+  /** Solo variante reloj: un tercer jugador decide si la respuesta vale. */
+  judge: boolean;
+  /** Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo. */
+  judgeId: string | null;
 }
 
 export interface PlayerPublic {
@@ -54,6 +58,8 @@ export interface DuelPublic {
   remaining: Record<string, number>;
   /** A quién le corre (o le va a correr) el reloj. */
   active: string;
+  /** Juez del duelo: el único que puede dar por buena una respuesta o pasar. Null si se juega sin juez. */
+  judge: string | null;
   /** Hora del host desde la que corre el reloj de `active`. Puede ser futura (cuenta atrás o respiro). */
   runningSince: number;
   startsAt: number;
@@ -106,6 +112,21 @@ export const LOCK_MS = 3000;
 export const COUNTDOWN_MS = 3500;
 /** Pequeño respiro al cambiar de turno para que la red no le coma tiempo al jugador. */
 export const TURN_LEAD_MS = 700;
+/** Variante reloj: pausa tras un acierto (se ve la respuesta) antes de que corra el reloj del rival. */
+export const CLOCK_TURN_PAUSE_MS = 2000;
+
+/** Tiempo entre un acierto y el momento en que empieza a correr el reloj del rival. */
+export function turnLeadFor(variant: Variant): number {
+  return variant === 'clock' ? CLOCK_TURN_PAUSE_MS : TURN_LEAD_MS;
+}
+
+/** Jugadores conectados que hacen falta para poder jugar con juez. */
+export const MIN_PLAYERS_FOR_JUDGE = 3;
+
+/** El juez solo tiene sentido en la variante reloj. */
+export function usesJudge(config: RoomConfig): boolean {
+  return config.variant === 'clock' && config.judge;
+}
 
 /** Reloj común: milisegundos desde el inicio de la época, pero monotónico. */
 export function clockNow(): number {

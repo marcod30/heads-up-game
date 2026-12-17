@@ -3,8 +3,10 @@ import {
   clockNow,
   COUNTDOWN_MS,
   LOCK_MS,
+  MIN_PLAYERS_FOR_JUDGE,
   remainingAt,
-  TURN_LEAD_MS,
+  turnLeadFor,
+  usesJudge,
   type Action,
   type AnswerRecord,
   type RoomConfig,
@@ -40,14 +42,14 @@ export class RoomEngine {
   // Rey de la pista
   private king: string | null = null;
   private challengers: string[] = [];
+  // Juez: cuántos duelos ha arbitrado cada uno (para repartir el papel)
+  private judged = new Map<string, number>();
 
   constructor(
     host: { id: string; name: string },
     config: RoomConfig,
     private now: () => number = clockNow,
     private rand: () => number = Math.random,
-    /** Pausa tras un acierto antes de que corra el reloj del rival. */
-    private turnLeadMs = TURN_LEAD_MS,
   ) {
     this.s = {
       phase: 'lobby',
@@ -111,7 +113,21 @@ export class RoomEngine {
         bad: 0,
       });
     }
+    this.ensureJudge();
     this.emit();
+  }
+
+  /** Jugadores conectados ahora mismo. */
+  private onlineIds() {
+    return this.s.players.filter((p) => p.online).map((p) => p.id);
+  }
+
+  /** En la sala de espera, el juez fijo deja de serlo si se va o si ya no hay jugadores suficientes. */
+  private sanitizeJudge() {
+    const id = this.s.config.judgeId;
+    if (!id) return;
+    const online = this.onlineIds();
+    if (!online.includes(id) || online.length < MIN_PLAYERS_FOR_JUDGE) this.s.config.judgeId = null;
   }
 
   setOnline(id: string, online: boolean) {
@@ -123,17 +139,21 @@ export class RoomEngine {
     } else {
       p.online = online;
     }
+    if (this.s.phase === 'lobby') this.sanitizeJudge();
+    this.ensureJudge();
     this.emit();
   }
 
   setConfig(patch: Partial<RoomConfig>) {
     if (this.s.phase !== 'lobby') return;
     this.s.config = { ...this.s.config, ...patch };
+    this.sanitizeJudge();
     this.emit();
   }
 
   private contenders() {
-    return this.s.players.filter((p) => p.online && !p.spectator).map((p) => p.id);
+    const fixedJudge = usesJudge(this.s.config) ? this.s.config.judgeId : null;
+    return this.s.players.filter((p) => p.online && !p.spectator && p.id !== fixedJudge).map((p) => p.id);
   }
 
   canStart(): boolean {
@@ -144,8 +164,18 @@ export class RoomEngine {
 
   start() {
     if (this.s.phase !== 'lobby' && this.s.phase !== 'final') return;
+    this.sanitizeJudge();
+    // El juez fijo no juega: queda como espectador durante toda la partida.
+    const fixedJudge = usesJudge(this.s.config) ? this.s.config.judgeId : null;
     for (const p of this.s.players) {
-      Object.assign(p, { spectator: !p.online, out: false, wins: 0, correct: 0, good: 0, bad: 0 });
+      Object.assign(p, {
+        spectator: !p.online || p.id === fixedJudge,
+        out: false,
+        wins: 0,
+        correct: 0,
+        good: 0,
+        bad: 0,
+      });
     }
     if (!this.canStart()) return;
     const ids = this.contenders();
@@ -155,6 +185,7 @@ export class RoomEngine {
     );
     this.deckPos = 0;
     this.allAnswers = [];
+    this.judged.clear();
     this.s.duelNumber = 0;
     this.s.round = 0;
     this.s.champion = null;
@@ -184,6 +215,7 @@ export class RoomEngine {
     this.s.champion = null;
     this.s.players = this.s.players.filter((p) => p.online || p.id === this.s.hostId);
     for (const p of this.s.players) Object.assign(p, { spectator: false, out: false });
+    this.sanitizeJudge();
     this.emit();
   }
 
@@ -244,6 +276,7 @@ export class RoomEngine {
       b,
       remaining: { [a]: ms, [b]: ms },
       active: first,
+      judge: null,
       runningSince: startsAt,
       startsAt,
       cardId,
@@ -256,7 +289,34 @@ export class RoomEngine {
     this.s.duelNumber++;
     this.s.phase = 'duel';
     this.s.next = this.peekNext();
+    this.ensureJudge();
     this.emit();
+  }
+
+  /**
+   * Con juez: el juez fijo arbitra siempre que esté conectado. Si no hay juez fijo (o se ha desconectado)
+   * y el duelo no tiene juez, se reparte el papel entre quienes no juegan el duelo, empezando por quien
+   * menos ha arbitrado. Si no queda nadie disponible, el duelo sigue sin juez (los jugadores marcan sus aciertos).
+   */
+  private ensureJudge() {
+    const d = this.s.duel;
+    if (this.s.phase !== 'duel' || !d || d.winner || !usesJudge(this.s.config)) return;
+    const fixed = this.s.config.judgeId;
+    if (fixed && fixed !== d.a && fixed !== d.b && this.player(fixed)?.online) {
+      d.judge = fixed;
+      return;
+    }
+    if (d.judge && this.player(d.judge)?.online) return;
+    const candidates = this.s.players.filter((p) => p.online && p.id !== d.a && p.id !== d.b).map((p) => p.id);
+    if (!candidates.length) {
+      d.judge = null;
+      return;
+    }
+    const fewest = Math.min(...candidates.map((id) => this.judged.get(id) ?? 0));
+    const pool = candidates.filter((id) => (this.judged.get(id) ?? 0) === fewest);
+    const judge = pool[Math.floor(this.rand() * pool.length)];
+    this.judged.set(judge, fewest + 1);
+    d.judge = judge;
   }
 
   private finish() {
@@ -314,22 +374,25 @@ export class RoomEngine {
     if (action.type === 'vote') return this.vote(playerId, action.seq, action.value);
     if (this.s.phase !== 'duel' || d.winner) return;
     const t = this.now();
-    if (playerId !== d.active || t < d.runningSince) return;
+    // Con juez, solo él marca aciertos y pases (en nombre del jugador activo).
+    const controller = d.judge ?? d.active;
+    if (playerId !== controller || t < d.runningSince) return;
     if (d.lock && t < d.lock.until) return;
-    if (remainingAt(d, playerId, t) <= 0) return this.tick();
+    const active = d.active;
+    if (remainingAt(d, active, t) <= 0) return this.tick();
 
     if (action.type === 'correct' && this.s.config.variant === 'clock') {
-      const rec: AnswerRecord = { seq: ++this.seq, playerId, cardId: d.cardId, votes: {} };
+      const rec: AnswerRecord = { seq: ++this.seq, playerId: active, cardId: d.cardId, votes: {} };
       d.answers.push(rec);
       this.allAnswers.push(rec);
-      this.player(playerId)!.correct++;
+      this.player(active)!.correct++;
       return this.switchTurn(t);
     }
     if (action.type === 'pick' && this.s.config.variant === 'quiz') {
       const ok = findCard(d.cardId)?.answer === action.answer;
-      d.lastPick = { playerId, answer: action.answer, correct: ok };
+      d.lastPick = { playerId: active, answer: action.answer, correct: ok };
       if (ok) {
-        this.player(playerId)!.correct++;
+        this.player(active)!.correct++;
         return this.switchTurn(t);
       }
       return this.lockOut(t, 'wrong', action.answer);
@@ -341,7 +404,7 @@ export class RoomEngine {
     const d = this.s.duel!;
     d.remaining[d.active] = remainingAt(d, d.active, t);
     d.active = d.active === d.a ? d.b : d.a;
-    d.runningSince = t + this.turnLeadMs;
+    d.runningSince = t + turnLeadFor(this.s.config.variant);
     d.cardId = this.draw();
     d.options = this.optionsFor(d.cardId);
     d.lock = null;
@@ -359,7 +422,8 @@ export class RoomEngine {
 
   private vote(voterId: string, seq: number, value: 'good' | 'bad') {
     const d = this.s.duel!;
-    if (this.s.config.variant !== 'clock' || voterId === d.a || voterId === d.b) return;
+    // Votan los espectadores; ni los del duelo ni el juez (que ya decide con sus botones).
+    if (this.s.config.variant !== 'clock' || voterId === d.a || voterId === d.b || voterId === d.judge) return;
     const rec = d.answers.find((r) => r.seq === seq);
     if (!rec || rec.votes[voterId] === value) return;
     rec.votes[voterId] = value;

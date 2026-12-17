@@ -143,6 +143,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; background: 
   width: 100%; padding: 14px 16px; border-radius: 16px; background: var(--bg-2); text-align: left;
 }
 .setting-row--switch { flex-wrap: nowrap; }
+.setting-row--switch:disabled { opacity: 0.5; cursor: not-allowed; }
 .setting-row__text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .setting-row__label { font-weight: 700; }
 .setting-row__desc { font-size: 0.85rem; color: var(--muted); line-height: 1.35; }
