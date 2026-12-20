@@ -1,8 +1,12 @@
+/** Dificultad de una carta dentro de su categoría: 1 fácil, 2 media, 3 difícil. */
+export type Level = 1 | 2 | 3;
+
 /** Una carta: una imagen (foto o emoji) y su respuesta. */
 export interface ImageCard {
   /** Único entre todas las categorías, igual en todos los móviles (se envía por la red). */
   id: string;
   answer: string;
+  level: Level;
   /** Emoji que hace de imagen… */
   emoji?: string;
   /** …o ruta a una foto dentro de public/ (por ejemplo ./img/animales/perro.webp). */
