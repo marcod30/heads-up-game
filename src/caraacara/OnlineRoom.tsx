@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { findCard, findCategories } from './data';
+import { findCard, findCategories, IMAGE_CATEGORIES } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
 import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
@@ -24,6 +24,7 @@ export function HostRoom({ name, settings, onExit }: EntryProps) {
     format: 'knockout',
     clockSec: settings.clockSec,
     categoryIds: [],
+    randomCategories: false,
     judge: true,
     judgeId: null,
   });
@@ -45,7 +46,7 @@ interface ScreenProps {
 function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
-  usePreload(state?.config.categoryIds ?? []);
+  usePreload(state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []));
 
   if (status === 'notfound') {
     return (
@@ -129,6 +130,14 @@ function Problem({
 const nameOf = (state: RoomState, id: string | null | undefined) =>
   state.players.find((p) => p.id === id)?.name ?? '¿?';
 
+const ALL_CATEGORY_IDS = IMAGE_CATEGORIES.map((c) => c.id);
+
+/** «🍕 Comida», o cadena vacía si no hay categoría. */
+const categoryLabel = (id: string | null | undefined) => {
+  const c = id ? findCategories([id])[0] : undefined;
+  return c ? `${c.emoji} ${c.name}` : '';
+};
+
 /** Botón de salir que pide un segundo toque para confirmar. */
 function LeaveButton({ onLeave, label = 'Salir de la sala' }: { onLeave: () => void; label?: string }) {
   const [armed, setArmed] = useState(false);
@@ -193,7 +202,16 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
   const withJudge = c.variant === 'clock' && c.judge && judgeAvailable;
   const fixedJudge = withJudge ? c.judgeId : null;
   const reason =
-    contenders.length < 2 ? 'Hace falta al menos otro jugador.' : cats.length === 0 ? 'Elige al menos una categoría.' : '';
+    contenders.length < 2
+      ? 'Hace falta al menos otro jugador.'
+      : cats.length === 0 && !c.randomCategories
+        ? 'Elige al menos una categoría.'
+        : '';
+  const categorySummary = c.randomCategories
+    ? '🎲 Una categoría al azar en cada duelo'
+    : cats.length
+      ? cats.map((x) => `${x.emoji} ${x.name}`).join(' · ') + (cats.length > 1 ? ' (una por duelo)' : '')
+      : 'Categorías sin elegir';
   const judgeSummary = !withJudge
     ? null
     : fixedJudge
@@ -316,7 +334,13 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
             <ClockChips value={c.clockSec} onChange={(clockSec) => engine.setConfig({ clockSec })} />
           </Section>
           <Section title="Categorías">
-            <CategoryPicker selected={c.categoryIds} onChange={(categoryIds) => engine.setConfig({ categoryIds })} />
+            <CategoryPicker
+              multiple
+              selected={c.categoryIds}
+              random={c.randomCategories}
+              onChange={(categoryIds) => engine.setConfig({ categoryIds, randomCategories: false })}
+              onRandomChange={(randomCategories) => engine.setConfig({ randomCategories, categoryIds: [] })}
+            />
           </Section>
 
           <div className="play-bar play-bar--visible play-bar--bottom">
@@ -334,7 +358,7 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
             {judgeSummary && <p>{judgeSummary}</p>}
             <p>{c.format === 'knockout' ? '🏆 Eliminatoria' : '👑 Rey de la pista'}</p>
             <p>⏱️ {c.clockSec} s por jugador</p>
-            <p>{cats.length ? cats.map((x) => `${x.emoji} ${x.name}`).join(' · ') : 'Categorías sin elegir'}</p>
+            <p>{categorySummary}</p>
           </div>
           <p className="waiting">Esperando a que {nameOf(state, state.hostId)} empiece la partida…</p>
         </Section>
@@ -405,6 +429,7 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
         <p className="duel-intro__vs">
           {nameOf(state, d.a)} <span>vs</span> {nameOf(state, d.b)}
         </p>
+        <p className="duel-intro__cat">{categoryLabel(d.categoryId)}</p>
         <p key={Math.ceil((d.startsAt - now) / 1000)} className="half__count">
           {Math.ceil((d.startsAt - now) / 1000)}
         </p>
@@ -516,6 +541,7 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
       <p className="duel-meta">
         Duelo {state.duelNumber}
         {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
+        {` · ${categoryLabel(d.categoryId)}`}
         {role}
       </p>
       <Scoreboard state={state} d={d} now={now} me={me} />
@@ -600,11 +626,13 @@ function DuelOver({ room, state }: { room: RoomHandle; state: RoomState }) {
   const loser = winner === d.a ? d.b : d.a;
   const quiz = state.config.variant === 'quiz';
   const left = state.players.filter((p) => !p.out && !p.spectator).length;
+  const nextCategory = categoryLabel(state.nextCategoryId);
   const upcoming = state.next
     ? `A continuación: ${nameOf(state, state.next[0])} vs ${nameOf(state, state.next[1])}`
     : state.config.format === 'knockout' && left > 1
       ? 'Siguiente ronda'
       : 'Se acabaron los duelos';
+  const finished = upcoming === 'Se acabaron los duelos';
 
   return (
     <main className="screen results cara-results">
@@ -653,10 +681,13 @@ function DuelOver({ room, state }: { room: RoomHandle; state: RoomState }) {
       )}
 
       <div className="results__actions">
-        <p className="waiting">{upcoming}</p>
+        <p className="waiting">
+          {upcoming}
+          {!finished && nextCategory && ` · ${nextCategory}`}
+        </p>
         {room.isHost && room.engine ? (
           <button className="btn-start" onClick={() => room.engine!.next()}>
-            {upcoming === 'Se acabaron los duelos' ? 'Ver la clasificación' : 'Siguiente duelo'}
+            {finished ? 'Ver la clasificación' : 'Siguiente duelo'}
           </button>
         ) : (
           <p className="waiting">Esperando a {nameOf(state, state.hostId)}…</p>

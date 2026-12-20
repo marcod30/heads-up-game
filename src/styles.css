@@ -392,6 +392,7 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; background: 
 .mine-item__actions { display: flex; gap: 6px; }
 .mini-btn { padding: 7px 12px; border-radius: 999px; font-size: 0.85rem; background: #ffffff12; }
 .mini-btn--danger { background: #ef4444; color: #fff; font-weight: 700; }
+.mini-btn--on { background: var(--yellow); color: var(--bg); font-weight: 700; }
 
 /* ---------- Menú para cambiar de juego ---------- */
 .menu-btn {
