@@ -204,6 +204,7 @@
   background: #22c55e33; color: #86efac; font-weight: 700; animation: pop 0.25s ease-out;
 }
 .duel-intro__vs { margin: 0 0 6px; font-family: var(--display); font-size: 1.4rem; }
+.duel-intro__cat { margin: 0 0 4px; font-weight: 700; color: var(--muted); }
 .duel-intro__vs span { color: var(--muted); font-size: 0.8em; margin: 0 6px; }
 .duel-intro .half__count { font-size: min(50cqh, 40cqw); }
 .duel-controls { padding-bottom: max(4px, env(safe-area-inset-bottom)); }

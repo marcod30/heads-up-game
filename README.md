@@ -8,8 +8,10 @@ Es una PWA hecha con React, Vite y TypeScript, sin backend: se juega desde el na
 
 Segundo juego de la app, accesible desde el menú (☰) de arriba a la derecha. Son duelos de imágenes contrarreloj: cada jugador tiene su propio reloj (30–90 s), que solo corre en su turno. Al acertar, el reloj se para y le toca al rival; pasar o fallar bloquea al jugador 3 s mientras su reloj sigue corriendo. Pierde quien se queda sin tiempo.
 
-- **En este móvil** (funciona sin internet): dos jugadores frente a frente con la pantalla partida. Se responde en voz alta y se toca «¡Acierto!».
-- **En red** (sala con código o QR): el host elige categorías, tiempo y modo, y los duelos se sortean.
+Dentro de cada duelo la dificultad va subiendo: cada carta está clasificada como fácil, media o difícil, y salen primero las fáciles, luego las medias y al final las difíciles (barajadas dentro de cada nivel).
+
+- **En este móvil** (funciona sin internet): dos jugadores frente a frente con la pantalla partida, un duelo en la categoría elegida. Se responde en voz alta y se toca «¡Acierto!».
+- **En red** (sala con código o QR): el host elige categorías, tiempo y modo, y los duelos se sortean. Se juega una categoría por duelo, en orden aleatorio, y se repiten si hay más duelos que categorías; con «🎲 Cualquiera», cada duelo se juega en una categoría al azar entre todas.
   - *En voz alta*: se responde hablando y el resto de jugadores vota si la respuesta era buena o mala; el recuento se ve al final. Tras un acierto hay una pausa de 2 s (se ve la respuesta) antes de que corra el reloj del rival.
     - *Con juez* (activado por defecto, se cambia en la sala; necesita al menos tres jugadores conectados): el juez ve la imagen, la respuesta y los botones de acierto y pasar; los del duelo solo ven la imagen y los relojes. El host elige un juez fijo (puede ser él mismo), que arbitra todos los duelos y no juega, o deja que el papel rote entre quienes no juegan cada duelo. Si el juez se desconecta, arbitra otro mientras tanto; si no queda nadie disponible, cada jugador marca sus aciertos.
   - *4 opciones*: el jugador toca la respuesta correcta.
@@ -21,7 +23,7 @@ La música de los duelos se sintetiza con Web Audio (no hay archivos de audio).
 
 ### Añadir categorías con fotos
 
-Las categorías están en `src/caraacara/data.ts`. Las de serie usan emojis; para usar fotos, guárdalas en `public/img/<categoría>/` (mejor `.webp`, unos 600 px y menos de 80 KB) y crea la categoría con `photoCards()`. Se descargan antes de cada partida y quedan guardadas para jugar sin conexión. Usa solo imágenes propias o con licencia libre.
+Las categorías están en `src/caraacara/data.ts`. Las de serie usan emojis; para usar fotos, guárdalas en `public/img/<categoría>/` (mejor `.webp`, unos 600 px y menos de 80 KB) y crea la categoría con `photoCards()`, repartiendo las cartas en los niveles `facil`, `media` y `dificil`. Se descargan antes de cada partida y quedan guardadas para jugar sin conexión. Usa solo imágenes propias o con licencia libre.
 
 ## Desarrollo
 

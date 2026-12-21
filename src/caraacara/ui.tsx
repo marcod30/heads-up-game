@@ -57,28 +57,62 @@ export function Segmented<T extends string>({
 interface PickerProps {
   selected: string[];
   onChange: (ids: string[]) => void;
+  /** Varias categorías a la vez (una por duelo). Sin esto, elegir una categoría quita la anterior. */
+  multiple?: boolean;
+  /** Solo con multiple: «🎲 Cualquiera», una categoría al azar en cada duelo. */
+  random?: boolean;
+  onRandomChange?: (on: boolean) => void;
 }
 
-/** Rejilla de categorías (varias a la vez) con botón de categoría aleatoria. */
-export function CategoryPicker({ selected, onChange }: PickerProps) {
-  const toggle = (id: string) => onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
-  const random = () => {
+/**
+ * Rejilla de categorías. Con una sola categoría, el dado elige una al azar; con varias (multiple),
+ * activa el modo «cualquier categoría en cada duelo».
+ */
+export function CategoryPicker({ selected, onChange, multiple = false, random = false, onRandomChange }: PickerProps) {
+  const toggle = (id: string) => {
+    if (multiple) onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+    else onChange(selected[0] === id ? [] : [id]);
+  };
+  const pickRandom = () => {
     const others = IMAGE_CATEGORIES.filter((c) => !(selected.length === 1 && selected[0] === c.id));
     onChange([others[Math.floor(Math.random() * others.length)].id]);
   };
-  const notes = IMAGE_CATEGORIES.filter((c) => c.note && selected.includes(c.id));
+  const notes = IMAGE_CATEGORIES.filter((c) => c.note && (random || selected.includes(c.id)));
   return (
     <div className="picker">
       <div className="picker__actions">
-        <button className="mini-btn" onClick={random}>
-          🎲 Aleatoria
-        </button>
-        {selected.length > 0 && (
-          <button className="mini-btn" onClick={() => onChange([])}>
+        {multiple ? (
+          <button
+            className={`mini-btn ${random ? 'mini-btn--on' : ''}`}
+            aria-pressed={random}
+            onClick={() => onRandomChange?.(!random)}
+          >
+            🎲 Cualquiera
+          </button>
+        ) : (
+          <button className="mini-btn" onClick={pickRandom}>
+            🎲 Aleatoria
+          </button>
+        )}
+        {(selected.length > 0 || random) && (
+          <button
+            className="mini-btn"
+            onClick={() => {
+              if (random) onRandomChange?.(false);
+              onChange([]);
+            }}
+          >
             Quitar selección
           </button>
         )}
       </div>
+      {multiple && (
+        <p className="hint">
+          {random
+            ? '🎲 En cada duelo se juega una categoría al azar entre todas.'
+            : 'Se juega una categoría por duelo, en orden aleatorio. Si hay más duelos que categorías, se repiten.'}
+        </p>
+      )}
       <div className="grid">
         {IMAGE_CATEGORIES.map((c) => {
           const on = selected.includes(c.id);

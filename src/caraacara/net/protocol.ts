@@ -10,7 +10,10 @@ export interface RoomConfig {
   variant: Variant;
   format: Format;
   clockSec: number;
+  /** Categorías elegidas: se juega una por duelo, en orden aleatorio, y se repiten si hay más duelos que categorías. */
   categoryIds: string[];
+  /** En cada duelo, una categoría cualquiera entre todas (categoryIds se ignora). */
+  randomCategories: boolean;
   /** Solo variante reloj: un tercer jugador decide si la respuesta vale. */
   judge: boolean;
   /** Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo. */
@@ -63,6 +66,8 @@ export interface DuelPublic {
   /** Hora del host desde la que corre el reloj de `active`. Puede ser futura (cuenta atrás o respiro). */
   runningSince: number;
   startsAt: number;
+  /** Categoría del duelo. */
+  categoryId: string;
   cardId: string;
   /** Solo variante quiz: las cuatro respuestas, una correcta. */
   options: string[] | null;
@@ -85,6 +90,8 @@ export interface RoomState {
   round: number;
   /** Próximo emparejamiento conocido (para el «A continuación…»). */
   next: [string, string] | null;
+  /** Categoría del próximo duelo que se juegue (null si no quedan). */
+  nextCategoryId: string | null;
   /** Quién pasa de ronda sin jugar (número impar de jugadores). */
   bye: string | null;
   champion: string | null;

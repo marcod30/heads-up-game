@@ -21,7 +21,7 @@ export function LocalGame({ settings, onExit }: Props) {
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
   const [match, setMatch] = useState(0);
   const ready = usePreload(categoryIds);
-  const cardCount = findCategories(categoryIds).reduce((n, c) => n + c.cards.length, 0);
+  const category = findCategories(categoryIds)[0];
 
   if (playing) {
     return (
@@ -43,7 +43,7 @@ export function LocalGame({ settings, onExit }: Props) {
     );
   }
 
-  const canStart = categoryIds.length > 0;
+  const canStart = !!category;
   return (
     <main className="screen cara-setup">
       <button className="back back--inline" onClick={onExit} aria-label="Volver">
@@ -57,7 +57,7 @@ export function LocalGame({ settings, onExit }: Props) {
 
       <p className="summary-line">⏱️ {settings.clockSec} s por jugador · se cambia en Ajustes</p>
 
-      <Section title="Categorías">
+      <Section title="Categoría">
         <CategoryPicker selected={categoryIds} onChange={setCategoryIds} />
       </Section>
 
@@ -72,7 +72,7 @@ export function LocalGame({ settings, onExit }: Props) {
         >
           {ready ? '¡Empezar!' : 'Preparando imágenes…'}
           <span className="play-bar__meta">
-            {categoryIds.length === 1 ? '1 categoría' : `${categoryIds.length} categorías`} · {cardCount} imágenes
+            {category ? `${category.emoji} ${category.name} · ${category.cards.length} imágenes` : ''}
           </span>
         </button>
       </div>
@@ -95,6 +95,7 @@ function LocalMatch({ names, categoryIds, settings, onRematch, onSetup, onExit }
     format: 'knockout',
     clockSec: settings.clockSec,
     categoryIds,
+    randomCategories: false,
     judge: false,
     judgeId: null,
   });
@@ -300,7 +301,7 @@ function LocalResults({
           Revancha
         </button>
         <button className="btn-ghost" onClick={onSetup}>
-          Cambiar categorías
+          Cambiar categoría
         </button>
         <button className="btn-ghost" onClick={onExit}>
           Salir

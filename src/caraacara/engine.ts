@@ -1,4 +1,5 @@
 import { categoryOfCard, findCard, findCategories, IMAGE_CATEGORIES } from './data';
+import type { ImageCategory, Level } from './types';
 import {
   clockNow,
   COUNTDOWN_MS,
@@ -32,8 +33,15 @@ export class RoomEngine {
   private snap: { version: number; state: RoomState } | null = null;
   private listeners = new Set<() => void>();
 
+  // Cartas del duelo en juego: de fácil a difícil (ver buildDeck).
   private deck: string[] = [];
   private deckPos = 0;
+  private duelCategory: ImageCategory | null = null;
+  // Una categoría por duelo: cola barajada que se rellena al vaciarse.
+  private categoryQueue: string[] = [];
+  private lastCategory: string | null = null;
+  // Cartas que ya han salido en la partida, por categoría (al repetir categoría salen antes las nuevas).
+  private seen = new Map<string, Set<string>>();
   private seq = 0;
   private allAnswers: AnswerRecord[] = [];
   // Eliminatoria
@@ -60,6 +68,7 @@ export class RoomEngine {
       duelNumber: 0,
       round: 0,
       next: null,
+      nextCategoryId: null,
       bye: null,
       champion: null,
     };
@@ -157,7 +166,77 @@ export class RoomEngine {
   }
 
   canStart(): boolean {
-    return this.contenders().length >= 2 && findCategories(this.s.config.categoryIds).length > 0;
+    return this.contenders().length >= 2 && this.categoryPool().length > 0;
+  }
+
+  // ---------- Categorías y mazo ----------
+
+  /** Categorías entre las que se reparte la partida. */
+  private categoryPool(): string[] {
+    const c = this.s.config;
+    return (c.randomCategories ? IMAGE_CATEGORIES : findCategories(c.categoryIds)).map((x) => x.id);
+  }
+
+  /** Cuando se acaba la cola se vuelve a barajar, sin repetir seguida la última categoría jugada. */
+  private fillCategoryQueue() {
+    if (this.categoryQueue.length) return;
+    const q = shuffle(this.categoryPool(), this.rand);
+    if (q.length > 1 && q[0] === this.lastCategory) [q[0], q[q.length - 1]] = [q[q.length - 1], q[0]];
+    this.categoryQueue = q;
+  }
+
+  private takeCategory(): ImageCategory {
+    this.fillCategoryQueue();
+    const id = this.categoryQueue.shift()!;
+    this.lastCategory = id;
+    return findCategories([id])[0];
+  }
+
+  private peekCategory(): string | null {
+    this.fillCategoryQueue();
+    return this.categoryQueue[0] ?? null;
+  }
+
+  private seenIn(categoryId: string): Set<string> {
+    let set = this.seen.get(categoryId);
+    if (!set) this.seen.set(categoryId, (set = new Set()));
+    return set;
+  }
+
+  /**
+   * Mazo del duelo: primero las fáciles, luego las medias y al final las difíciles, barajadas dentro de cada nivel.
+   * Si la categoría ya se jugó en otro duelo, dentro de cada nivel van antes las cartas que aún no han salido.
+   */
+  private buildDeck(category: ImageCategory) {
+    const seen = this.seenIn(category.id);
+    this.deck = ([1, 2, 3] as Level[]).flatMap((level) => {
+      const ids = category.cards.filter((c) => c.level === level).map((c) => c.id);
+      const fresh = ids.filter((id) => !seen.has(id));
+      const repeated = ids.filter((id) => seen.has(id));
+      return [...shuffle(fresh, this.rand), ...shuffle(repeated, this.rand)];
+    });
+    this.deckPos = 0;
+  }
+
+  /** Siguiente carta del duelo. Si se acaba el mazo, se baraja la categoría entera (sin repetir la última carta). */
+  private draw(): string {
+    const category = this.duelCategory!;
+    if (this.deckPos >= this.deck.length) {
+      const last = this.deck[this.deck.length - 1];
+      const ids = shuffle(category.cards.map((c) => c.id), this.rand);
+      if (ids.length > 1 && ids[0] === last) [ids[0], ids[ids.length - 1]] = [ids[ids.length - 1], ids[0]];
+      this.deck = ids;
+      this.deckPos = 0;
+    }
+    const id = this.deck[this.deckPos++];
+    this.seenIn(category.id).add(id);
+    return id;
+  }
+
+  /** Próximo emparejamiento y su categoría (para el «A continuación…»). */
+  private updateNext() {
+    this.s.next = this.peekNext();
+    this.s.nextCategoryId = this.peekCategory();
   }
 
   // ---------- Partida ----------
@@ -179,11 +258,9 @@ export class RoomEngine {
     }
     if (!this.canStart()) return;
     const ids = this.contenders();
-    this.deck = shuffle(
-      findCategories(this.s.config.categoryIds).flatMap((c) => c.cards.map((card) => card.id)),
-      this.rand,
-    );
-    this.deckPos = 0;
+    this.categoryQueue = [];
+    this.lastCategory = null;
+    this.seen.clear();
     this.allAnswers = [];
     this.judged.clear();
     this.s.duelNumber = 0;
@@ -211,6 +288,7 @@ export class RoomEngine {
     this.s.phase = 'lobby';
     this.s.duel = null;
     this.s.next = null;
+    this.s.nextCategoryId = null;
     this.s.bye = null;
     this.s.champion = null;
     this.s.players = this.s.players.filter((p) => p.online || p.id === this.s.hostId);
@@ -270,6 +348,9 @@ export class RoomEngine {
     const startsAt = t + COUNTDOWN_MS;
     // En rey de la pista empieza el retador; en eliminatoria, al azar.
     const first = this.s.config.format === 'king' ? b : this.rand() < 0.5 ? a : b;
+    const category = this.takeCategory();
+    this.duelCategory = category;
+    this.buildDeck(category);
     const cardId = this.draw();
     this.s.duel = {
       a,
@@ -279,6 +360,7 @@ export class RoomEngine {
       judge: null,
       runningSince: startsAt,
       startsAt,
+      categoryId: category.id,
       cardId,
       options: this.optionsFor(cardId),
       lock: null,
@@ -288,7 +370,7 @@ export class RoomEngine {
     };
     this.s.duelNumber++;
     this.s.phase = 'duel';
-    this.s.next = this.peekNext();
+    this.updateNext();
     this.ensureJudge();
     this.emit();
   }
@@ -322,6 +404,7 @@ export class RoomEngine {
   private finish() {
     this.s.phase = 'final';
     this.s.next = null;
+    this.s.nextCategoryId = null;
     if (this.s.config.format === 'knockout') {
       this.s.champion = this.advancing[0] ?? this.s.duel?.winner ?? null;
     } else {
@@ -343,14 +426,6 @@ export class RoomEngine {
     } else {
       this.king = winner;
     }
-  }
-
-  private draw(): string {
-    if (this.deckPos >= this.deck.length) {
-      this.deck = shuffle(this.deck, this.rand);
-      this.deckPos = 0;
-    }
-    return this.deck[this.deckPos++];
   }
 
   private optionsFor(cardId: string): string[] | null {
@@ -451,7 +526,7 @@ export class RoomEngine {
       d.winner = winner;
       this.recordResult(winner, d.active);
       this.s.phase = 'duelOver';
-      this.s.next = this.peekNext();
+      this.updateNext();
       this.emit();
       return;
     }
