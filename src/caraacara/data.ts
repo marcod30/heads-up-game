@@ -355,6 +355,12 @@ export function photoIdOf(card: ImageCard): string | undefined {
 
 const PHOTO_IDS = new Set(IMAGE_CATEGORIES.flatMap((c) => c.cards.map(photoIdOf)));
 
+/** Fotos de una categoría (vacío si es de emojis). */
+export function photoIdsOf(categoryId: string): string[] {
+  const ids = findCategories([categoryId]).flatMap((c) => c.cards.map(photoIdOf));
+  return [...new Set(ids)].filter((id) => id !== undefined);
+}
+
 /** ¿Es la foto de alguna carta del juego? (Lo único que se acepta enviar o recibir entre móviles.) */
 export function isKnownPhoto(id: string): boolean {
   return PHOTO_IDS.has(id);

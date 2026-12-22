@@ -177,6 +177,13 @@
 .summary p { margin: 0; }
 .waiting { margin: 4px; text-align: center; color: var(--muted); }
 
+/* ---------- Envío de imágenes antes del duelo ---------- */
+.sync { display: grid; gap: 10px; }
+.sync__title { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sync__bar { height: 10px; border-radius: 999px; background: #ffffff22; overflow: hidden; }
+.sync__bar span { display: block; height: 100%; border-radius: inherit; background: var(--yellow); transition: width 0.2s linear; }
+.sync__count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+
 /* ---------- Duelo en red ---------- */
 .online-duel {
   max-width: 620px; margin: 0 auto; height: 100dvh; overflow: hidden;

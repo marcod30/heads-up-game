@@ -30,4 +30,6 @@ export interface CaraSettings {
   clockSec: number;
   sound: boolean;
   music: boolean;
+  /** Salas que cree este móvil: no empezar un duelo hasta que todos tengan sus imágenes. */
+  syncPhotos: boolean;
 }

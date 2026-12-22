@@ -6,6 +6,7 @@ import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
 import { buzzer, ding } from './sfx';
 import { vibrate } from '../lib/utils';
+import type { PhotoReport } from './net/photoChannel';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
 import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
 
@@ -57,11 +58,13 @@ export function usePreload(categoryIds: string[]): boolean {
 }
 
 /** En red: lo que no se haya podido preparar en este móvil se le pide al host. */
-export function useSharedPhotos(categoryIds: string[], needPhotos: (ids: string[]) => void) {
+export function useSharedPhotos(categoryIds: string[], needPhotos: (report: PhotoReport) => void) {
   const ready = usePreload(categoryIds);
   const key = categoryIds.join(',');
   useEffect(() => {
-    if (ready) needPhotos(missingPhotos(findCategories(key ? key.split(',') : []).flatMap((c) => c.cards)));
+    if (!ready || !key) return;
+    const cats = key.split(',');
+    needPhotos({ ids: missingPhotos(findCategories(cats).flatMap((c) => c.cards)), cats });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, key]);
 }
@@ -105,8 +108,8 @@ export interface RoomHandle {
   engine: RoomEngine | null;
   byeReason: string | null;
   retry: () => void;
-  /** Pide al host las fotos que faltan en este móvil (en el host no hace nada). */
-  needPhotos: (ids: string[]) => void;
+  /** Este móvil ya ha preparado sus fotos: pide al host las que le faltan. */
+  needPhotos: (report: PhotoReport) => void;
   /** Host: fotos que le faltan al móvil que va más atrasado. */
   pendingPhotos: number;
 }
@@ -139,7 +142,7 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
     engine: room?.engine ?? null,
     byeReason: null,
     retry: () => room?.transport.start(),
-    needPhotos: () => {},
+    needPhotos: (report) => room?.transport.photosPrepared(report.cats),
     pendingPhotos,
   };
 }
@@ -168,7 +171,7 @@ export function useClientRoom(code: string, me: string, name: string): RoomHandl
     engine: null,
     byeReason,
     retry: () => ref.current?.retry(),
-    needPhotos: (ids) => ref.current?.needPhotos(ids),
+    needPhotos: (report) => ref.current?.needPhotos(report),
     pendingPhotos: 0,
   };
 }

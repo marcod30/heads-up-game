@@ -23,7 +23,7 @@ La música de los duelos se sintetiza con Web Audio (no hay archivos de audio).
 
 ### Añadir categorías con fotos
 
-Las categorías están en `src/caraacara/data.ts`. Las de serie usan emojis; para usar fotos, guárdalas en `public/img/<categoría>/` (mejor `.webp`, unos 600 px y menos de 80 KB) y crea la categoría con `photoCards()`, repartiendo las cartas en los niveles `facil`, `media` y `dificil`. Se descargan antes de cada partida y quedan guardadas para jugar sin conexión. En red, las que un móvil no consiga descargar se las envía el host directamente, mientras se juega si hace falta. Usa solo imágenes propias o con licencia libre.
+Las categorías están en `src/caraacara/data.ts`. Las de serie usan emojis; para usar fotos, guárdalas en `public/img/<categoría>/` (mejor `.webp`, unos 600 px y menos de 80 KB) y crea la categoría con `photoCards()`, repartiendo las cartas en los niveles `facil`, `media` y `dificil`. Se descargan antes de cada partida y quedan guardadas para jugar sin conexión. En red, las que un móvil no consiga descargar se las envía el host directamente, mientras se juega si hace falta. Con «Sincronizar antes de cada duelo» (en Ajustes; desactivado por defecto), las salas que crea ese móvil esperan a que todos tengan las imágenes del duelo antes de empezarlo y muestran el progreso. Usa solo imágenes propias o con licencia libre.
 
 ## Desarrollo
 

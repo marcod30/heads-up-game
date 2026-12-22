@@ -5,10 +5,14 @@
 // el servidor de señalización. Las fotos se envían de una en una, en trozos y con poco en cola, para no
 // retrasar los mensajes de la partida.
 //
-//   jugador → host   want  (lista completa de fotos que le faltan; sustituye a la anterior)
+//   jugador → host   want  (lista completa de fotos que le faltan en las categorías indicadas; sustituye a la anterior.
+//                           Se envía aunque no falte ninguna, para que el host sepa que ya está listo)
 //                    got   (foto recibida y comprobada)
+//                    bad   (foto recibida, pero no vale)
 //   host → jugador   file  (cabecera; detrás van los trozos binarios)
 //                    none  (el host tampoco la tiene)
+
+import type { PhotoProgress } from './protocol';
 
 const CHANNEL_ID = 100;
 const CHUNK_BYTES = 16 * 1024;
@@ -17,8 +21,16 @@ export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_WANTED = 2000;
 const PHOTO_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/avif', 'image/gif'];
 
-type ToHost = { t: 'want'; ids: string[] } | { t: 'got'; id: string };
+type ToHost = ({ t: 'want' } & PhotoReport) | { t: 'got' | 'bad'; id: string };
 type ToPlayer = { t: 'file'; id: string; type: string; size: number } | { t: 'none'; id: string };
+
+/** Lo que un móvil cuenta al host cuando ha terminado de preparar las fotos por su cuenta. */
+export interface PhotoReport {
+  /** Fotos que le faltan. */
+  ids: string[];
+  /** Categorías que ha revisado. */
+  cats: string[];
+}
 
 const isSendable = (type: string, size: number) => PHOTO_TYPES.includes(type) && size > 0 && size <= MAX_PHOTO_BYTES;
 
@@ -54,6 +66,10 @@ export class PhotoSender {
   private missing = new Set<string>();
   /** Pedidas y sin enviar. */
   private queue = new Set<string>();
+  /** Pedidas que no se le pueden dar (el host no las tiene o han llegado mal): no hay que esperarlas. */
+  private unavailable = new Set<string>();
+  /** Categorías que el jugador ya ha revisado. */
+  private cats = new Set<string>();
   private pumping = false;
   /** La que se está enviando ahora mismo. */
   private sending: string | null = null;
@@ -74,6 +90,17 @@ export class PhotoSender {
     return this.missing.has(id);
   }
 
+  /** Cuántas fotos de una categoría tiene ya. Hasta que no la haya revisado, no se sabe: cuenta como ninguna. */
+  progress(categoryId: string, ids: string[]): PhotoProgress {
+    if (!this.cats.has(categoryId)) return { done: 0, total: ids.length, ready: false };
+    const missing = ids.filter((id) => this.missing.has(id));
+    return {
+      done: ids.length - missing.length,
+      total: ids.length,
+      ready: missing.every((id) => this.unavailable.has(id)),
+    };
+  }
+
   close() {
     this.queue.clear();
     this.missing.clear();
@@ -81,15 +108,19 @@ export class PhotoSender {
   }
 
   private onMessage(msg: ToHost | null) {
-    if (msg?.t === 'want' && Array.isArray(msg.ids)) {
+    if (msg?.t === 'want' && Array.isArray(msg.ids) && Array.isArray(msg.cats)) {
       const ids = msg.ids.slice(0, MAX_WANTED).filter((id) => typeof id === 'string' && this.source.isKnown(id));
       this.missing = new Set(ids);
+      this.unavailable.clear();
+      this.cats = new Set(msg.cats);
       this.queue = new Set(ids.filter((id) => id !== this.sending));
       this.onChange();
       void this.pump();
     } else if (msg?.t === 'got' && this.missing.delete(msg.id)) {
       this.queue.delete(msg.id);
       this.onChange();
+    } else if (msg?.t === 'bad' && this.missing.has(msg.id)) {
+      this.unavailable.add(msg.id);
     }
   }
 
@@ -117,7 +148,10 @@ export class PhotoSender {
 
   private async sendPhoto(id: string) {
     const blob = await this.source.load(id).catch(() => null);
-    if (!blob || !isSendable(blob.type, blob.size)) return this.send({ t: 'none', id });
+    if (!blob || !isSendable(blob.type, blob.size)) {
+      this.unavailable.add(id);
+      return this.send({ t: 'none', id });
+    }
     const bytes = await blob.arrayBuffer();
     this.send({ t: 'file', id, type: blob.type, size: bytes.byteLength });
     for (let at = 0; at < bytes.byteLength; at += CHUNK_BYTES) {
@@ -152,23 +186,23 @@ export class PhotoReceiver {
 
   constructor(
     private dc: RTCDataChannel,
-    private wanted: string[],
+    /** Null mientras el móvil está preparando las fotos por su cuenta. */
+    private report: PhotoReport | null,
     /** Comprueba y guarda la foto; devuelve false si no vale. */
     private onPhoto: (id: string, blob: Blob) => Promise<boolean>,
   ) {
-    dc.onopen = () => this.sendWanted();
+    dc.onopen = () => this.sendReport();
     dc.onmessage = (e) => this.onMessage(e.data);
-    if (dc.readyState === 'open') this.sendWanted();
+    if (dc.readyState === 'open') this.sendReport();
   }
 
-  request(ids: string[]) {
-    const nothingToSay = !ids.length && !this.wanted.length;
-    this.wanted = ids;
-    if (this.dc.readyState === 'open' && !nothingToSay) this.send({ t: 'want', ids });
+  request(report: PhotoReport) {
+    this.report = report;
+    this.sendReport();
   }
 
-  private sendWanted() {
-    if (this.wanted.length) this.send({ t: 'want', ids: this.wanted });
+  private sendReport() {
+    if (this.report) this.send({ t: 'want', ...this.report });
   }
 
   private onMessage(data: unknown) {
@@ -189,8 +223,8 @@ export class PhotoReceiver {
     this.file = null;
     if (f.received > f.size) return;
     void this.onPhoto(f.id, new Blob(f.chunks, { type: f.type })).then(
-      (ok) => ok && this.send({ t: 'got', id: f.id }),
-      () => {},
+      (ok) => this.send({ t: ok ? 'got' : 'bad', id: f.id }),
+      () => this.send({ t: 'bad', id: f.id }),
     );
   }
 

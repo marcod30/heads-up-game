@@ -57,6 +57,8 @@ export function missingPhotos(cards: ImageCard[]): string[] {
   return [...new Set(ids)].filter((id): id is string => id !== undefined && !urls.has(id));
 }
 
+export const hasPhoto = (id: string) => urls.has(id);
+
 /** Host: contenido de una foto para enviarla a otro móvil. */
 export async function readPhoto(id: string): Promise<Blob | null> {
   if (isHashId(id)) return loadPhoto(id);
