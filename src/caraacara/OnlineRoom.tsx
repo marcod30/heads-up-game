@@ -3,7 +3,7 @@ import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { findCard, findCategories, IMAGE_CATEGORIES } from './data';
-import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
+import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
@@ -46,7 +46,10 @@ interface ScreenProps {
 function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
-  usePreload(state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []));
+  useSharedPhotos(
+    state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []),
+    room.needPhotos,
+  );
 
   if (status === 'notfound') {
     return (
@@ -342,6 +345,13 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
               onRandomChange={(randomCategories) => engine.setConfig({ randomCategories, categoryIds: [] })}
             />
           </Section>
+
+          {room.pendingPhotos > 0 && (
+            <p className="hint" role="status">
+              📤 Enviando fotos a los demás móviles: faltan {room.pendingPhotos}. Puedes empezar ya; el resto llega durante
+              la partida.
+            </p>
+          )}
 
           <div className="play-bar play-bar--visible play-bar--bottom">
             <button className="btn-start play-bar__go" disabled={!ready} onClick={() => engine.start()}>

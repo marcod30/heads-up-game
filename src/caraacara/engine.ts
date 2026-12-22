@@ -52,6 +52,8 @@ export class RoomEngine {
   private challengers: string[] = [];
   // Juez: cuántos duelos ha arbitrado cada uno (para repartir el papel)
   private judged = new Map<string, number>();
+  /** ¿Tienen ya todos los móviles la imagen de esta carta? En red lo decide el transporte del host. */
+  isCardReady: (cardId: string) => boolean = () => true;
 
   constructor(
     host: { id: string; name: string },
@@ -218,7 +220,10 @@ export class RoomEngine {
     this.deckPos = 0;
   }
 
-  /** Siguiente carta del duelo. Si se acaba el mazo, se baraja la categoría entera (sin repetir la última carta). */
+  /**
+   * Siguiente carta del duelo. Si se acaba el mazo, se baraja la categoría entera (sin repetir la última carta).
+   * Si a algún móvil aún no le ha llegado la imagen, se adelanta la primera carta que sí tengan todos.
+   */
   private draw(): string {
     const category = this.duelCategory!;
     if (this.deckPos >= this.deck.length) {
@@ -228,9 +233,19 @@ export class RoomEngine {
       this.deck = ids;
       this.deckPos = 0;
     }
+    const current = this.s.duel?.cardId;
+    const ready = this.deck.findIndex((x, i) => i >= this.deckPos && x !== current && this.isCardReady(x));
+    if (ready > this.deckPos) this.deck.splice(this.deckPos, 0, ...this.deck.splice(ready, 1));
     const id = this.deck[this.deckPos++];
     this.seenIn(category.id).add(id);
     return id;
+  }
+
+  /** Cartas por orden de salida: las que quedan del duelo en juego y las del siguiente, de fácil a difícil. */
+  upcomingCardIds(): string[] {
+    const current = this.s.phase === 'duel' ? this.deck.slice(Math.max(0, this.deckPos - 1)) : [];
+    const next = this.s.nextCategoryId ? findCategories([this.s.nextCategoryId])[0].cards : [];
+    return [...current, ...[...next].sort((a, b) => a.level - b.level).map((c) => c.id)];
   }
 
   /** Próximo emparejamiento y su categoría (para el «A continuación…»). */
