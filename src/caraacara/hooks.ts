@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RoomEngine } from './engine';
-import { findCategories } from './data';
+import { allCategories, findCategories, setRoomCategories, subscribeCategories } from './data';
 import { missingPhotos, preloadImages } from './media';
 import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
@@ -8,6 +8,7 @@ import { buzzer, ding } from './sfx';
 import { vibrate } from '../lib/utils';
 import type { PhotoReport } from './net/photoChannel';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
+import type { ImageCategory } from './types';
 import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
 
 /** Vuelve a pintar en cada fotograma mientras `active` (para los relojes). */
@@ -57,10 +58,31 @@ export function usePreload(categoryIds: string[]): boolean {
   return readyKey === key;
 }
 
-/** En red: lo que no se haya podido preparar en este móvil se le pide al host. */
-export function useSharedPhotos(categoryIds: string[], needPhotos: (report: PhotoReport) => void) {
-  const ready = usePreload(categoryIds);
-  const key = categoryIds.join(',');
+/** Categorías que se pueden elegir en este móvil: las del usuario (o las del host, en su sala) y las de serie. */
+export function useCategories(): ImageCategory[] {
+  return useSyncExternalStore(subscribeCategories, allCategories);
+}
+
+const NONE: string[] = [];
+
+/**
+ * En red: prepara las categorías de la partida. Al host se le piden los datos de las que ha creado él
+ * y, cuando se conocen todas, las fotos que no se hayan podido preparar en este móvil.
+ */
+export function useSharedPhotos(
+  poolIds: string[],
+  { needPhotos, needCategories }: Pick<RoomHandle, 'needPhotos' | 'needCategories'>,
+) {
+  const known = useCategories();
+  const unknownKey = poolIds.filter((id) => !known.some((c) => c.id === id)).join(',');
+  useEffect(() => {
+    needCategories(unknownKey ? unknownKey.split(',') : NONE);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [unknownKey]);
+
+  const ids = unknownKey ? NONE : poolIds;
+  const ready = usePreload(ids);
+  const key = ids.join(',');
   useEffect(() => {
     if (!ready || !key) return;
     const cats = key.split(',');
@@ -108,6 +130,8 @@ export interface RoomHandle {
   engine: RoomEngine | null;
   byeReason: string | null;
   retry: () => void;
+  /** Pide al host los datos de las categorías que ha creado él. */
+  needCategories: (ids: string[]) => void;
   /** Este móvil ya ha preparado sus fotos: pide al host las que le faltan. */
   needPhotos: (report: PhotoReport) => void;
   /** Host: fotos que le faltan al móvil que va más atrasado. */
@@ -142,6 +166,7 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
     engine: room?.engine ?? null,
     byeReason: null,
     retry: () => room?.transport.start(),
+    needCategories: () => {},
     needPhotos: (report) => room?.transport.photosPrepared(report.cats),
     pendingPhotos,
   };
@@ -156,8 +181,12 @@ export function useClientRoom(code: string, me: string, name: string): RoomHandl
   useEffect(() => {
     const t = new ClientTransport(code, me, name, { onState: setState, onStatus: setStatus, onBye: setByeReason });
     ref.current = t;
+    setRoomCategories([]);
     t.connect();
-    return () => t.close();
+    return () => {
+      t.close();
+      setRoomCategories(null);
+    };
   }, [code, me, name]);
 
   return {
@@ -171,6 +200,7 @@ export function useClientRoom(code: string, me: string, name: string): RoomHandl
     engine: null,
     byeReason,
     retry: () => ref.current?.retry(),
+    needCategories: (ids) => ref.current?.needCategories(ids),
     needPhotos: (report) => ref.current?.needPhotos(report),
     pendingPhotos: 0,
   };

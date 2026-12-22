@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
-import { findCard, findCategories, IMAGE_CATEGORIES } from './data';
+import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
@@ -47,10 +47,7 @@ interface ScreenProps {
 function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
-  useSharedPhotos(
-    state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []),
-    room.needPhotos,
-  );
+  useSharedPhotos(state?.poolIds ?? [], room);
 
   if (status === 'notfound') {
     return (
@@ -134,8 +131,6 @@ function Problem({
 
 const nameOf = (state: RoomState, id: string | null | undefined) =>
   state.players.find((p) => p.id === id)?.name ?? '¿?';
-
-const ALL_CATEGORY_IDS = IMAGE_CATEGORIES.map((c) => c.id);
 
 /** «🍕 Comida», o cadena vacía si no hay categoría. */
 const categoryLabel = (id: string | null | undefined) => {
@@ -545,7 +540,11 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
     center = (
       <>
         <p className={`turn ${myTurn ? 'turn--me' : ''}`}>{myTurn ? '¡Tu turno!' : `Turno de ${activeName}`}</p>
-        {card && <CardImage key={card.id} card={card} className="duel-img" />}
+        {card ? (
+          <CardImage key={card.id} card={card} className="duel-img" />
+        ) : (
+          <p className="waiting">Recibiendo la categoría…</p>
+        )}
         {flash && (
           <p className="flash-ok">
             ✓ {nameOf(state, flash.who)}: {flash.answer}

@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { unlockAudio } from '../lib/sound';
 import { Switch } from '../components/Switch';
-import { BottomNav, GearIcon, PlayIcon, type NavItem } from '../components/BottomNav';
+import { BottomNav, GearIcon, PlayIcon, PlusIcon, type NavItem } from '../components/BottomNav';
 import { DurationSlider } from '../components/DurationSlider';
 import { useOnline } from './hooks';
 import { loadCaraSettings, loadName, saveCaraSettings, saveName } from './settings';
 import { Section } from './ui';
+import { CreateCategory } from './CreateCategory';
+import { loadOwnCategories } from './customCategories';
 import { LocalGame } from './LocalGame';
 import { HostRoom, JoinRoom } from './OnlineRoom';
 import { isValidCode, normalizeCode, rememberRoom } from './net/roomLink';
@@ -13,11 +15,12 @@ import { CLOCK_OPTIONS } from './net/protocol';
 import type { CaraSettings } from './types';
 import './caraacara.css';
 
-type View = { k: 'home' } | { k: 'settings' } | { k: 'local' } | { k: 'host' } | { k: 'join'; code: string };
-type CaraTab = 'play' | 'settings';
+type View = { k: 'home' } | { k: 'create' } | { k: 'settings' } | { k: 'local' } | { k: 'host' } | { k: 'join'; code: string };
+type CaraTab = 'play' | 'create' | 'settings';
 
 const NAV: NavItem<CaraTab>[] = [
   { tab: 'play', label: 'Jugar', icon: <PlayIcon /> },
+  { tab: 'create', label: 'Crear', icon: <PlusIcon /> },
   { tab: 'settings', label: 'Ajustes', icon: <GearIcon /> },
 ];
 
@@ -37,6 +40,8 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
   );
   const [nameError, setNameError] = useState(false);
   const online = useOnline();
+
+  useEffect(() => void loadOwnCategories(), []);
 
   const updateSettings = (patch: Partial<CaraSettings>) => {
     const next = { ...settings, ...patch };
@@ -67,12 +72,21 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
     <>
       <BottomNav<CaraTab>
         items={NAV}
-        active={view.k === 'settings' ? 'settings' : 'play'}
-        onChange={(t) => setView({ k: t === 'settings' ? 'settings' : 'home' })}
+        active={view.k === 'settings' || view.k === 'create' ? view.k : 'play'}
+        onChange={(t) => setView({ k: t === 'play' ? 'home' : t })}
       />
       {menu}
     </>
   );
+
+  if (view.k === 'create') {
+    return (
+      <>
+        <CreateCategory />
+        {nav}
+      </>
+    );
+  }
 
   if (view.k === 'settings') {
     return (

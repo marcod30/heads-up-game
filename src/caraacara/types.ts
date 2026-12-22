@@ -23,6 +23,8 @@ export interface ImageCategory {
   cards: ImageCard[];
   /** Aviso opcional que se muestra al elegirla. */
   note?: string;
+  /** Creada por un usuario (en este móvil o en el del host). */
+  custom?: boolean;
 }
 
 export interface CaraSettings {
