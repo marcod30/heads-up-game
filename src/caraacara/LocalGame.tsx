@@ -98,6 +98,7 @@ function LocalMatch({ names, categoryIds, settings, onRematch, onSetup, onExit }
     randomCategories: false,
     judge: false,
     judgeId: null,
+    syncPhotos: false,
   });
   const state = useEngineState(engine);
 

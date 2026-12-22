@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RoomEngine } from './engine';
 import { findCategories } from './data';
-import { preloadImages } from './media';
+import { missingPhotos, preloadImages } from './media';
 import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
 import { buzzer, ding } from './sfx';
 import { vibrate } from '../lib/utils';
+import type { PhotoReport } from './net/photoChannel';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
 import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
 
@@ -56,6 +57,18 @@ export function usePreload(categoryIds: string[]): boolean {
   return readyKey === key;
 }
 
+/** En red: lo que no se haya podido preparar en este móvil se le pide al host. */
+export function useSharedPhotos(categoryIds: string[], needPhotos: (report: PhotoReport) => void) {
+  const ready = usePreload(categoryIds);
+  const key = categoryIds.join(',');
+  useEffect(() => {
+    if (!ready || !key) return;
+    const cats = key.split(',');
+    needPhotos({ ids: missingPhotos(findCategories(cats).flatMap((c) => c.cards)), cats });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, key]);
+}
+
 const noopSubscribe = () => () => {};
 const nullSnapshot = () => null;
 
@@ -95,16 +108,21 @@ export interface RoomHandle {
   engine: RoomEngine | null;
   byeReason: string | null;
   retry: () => void;
+  /** Este móvil ya ha preparado sus fotos: pide al host las que le faltan. */
+  needPhotos: (report: PhotoReport) => void;
+  /** Host: fotos que le faltan al móvil que va más atrasado. */
+  pendingPhotos: number;
 }
 
 export function useHostRoom(me: string, name: string, config: RoomConfig): RoomHandle {
   const [room, setRoom] = useState<{ engine: RoomEngine; transport: HostTransport } | null>(null);
   const [net, setNet] = useState<{ status: NetStatus; code: string }>({ status: 'connecting', code: '' });
+  const [pendingPhotos, setPendingPhotos] = useState(0);
   const initial = useRef({ name, config });
 
   useEffect(() => {
     const engine = new RoomEngine({ id: me, name: initial.current.name }, initial.current.config);
-    const transport = new HostTransport(engine, (status, code) => setNet({ status, code }));
+    const transport = new HostTransport(engine, (status, code) => setNet({ status, code }), setPendingPhotos);
     transport.start();
     setRoom({ engine, transport });
     return () => transport.close();
@@ -124,6 +142,8 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
     engine: room?.engine ?? null,
     byeReason: null,
     retry: () => room?.transport.start(),
+    needPhotos: (report) => room?.transport.photosPrepared(report.cats),
+    pendingPhotos,
   };
 }
 
@@ -151,6 +171,8 @@ export function useClientRoom(code: string, me: string, name: string): RoomHandl
     engine: null,
     byeReason,
     retry: () => ref.current?.retry(),
+    needPhotos: (report) => ref.current?.needPhotos(report),
+    pendingPhotos: 0,
   };
 }
 

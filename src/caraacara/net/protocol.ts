@@ -18,6 +18,8 @@ export interface RoomConfig {
   judge: boolean;
   /** Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo. */
   judgeId: string | null;
+  /** Antes de cada duelo, esperar a que todos los móviles tengan sus imágenes. */
+  syncPhotos: boolean;
 }
 
 export interface PlayerPublic {
@@ -77,7 +79,24 @@ export interface DuelPublic {
   winner: string | null;
 }
 
-export type Phase = 'lobby' | 'duel' | 'duelOver' | 'final';
+/** Imágenes de una categoría que ya tiene un móvil. */
+export interface PhotoProgress {
+  done: number;
+  total: number;
+  /** No le falta nada que el host le pueda enviar. */
+  ready: boolean;
+}
+
+/** Espera previa a un duelo, mientras se envían sus imágenes. */
+export interface SyncPublic {
+  a: string;
+  b: string;
+  categoryId: string;
+  players: ({ id: string } & PhotoProgress)[];
+}
+
+/** sync: enviando las imágenes del duelo que va a empezar (solo con config.syncPhotos). */
+export type Phase = 'lobby' | 'sync' | 'duel' | 'duelOver' | 'final';
 
 export interface RoomState {
   phase: Phase;
@@ -85,6 +104,7 @@ export interface RoomState {
   hostId: string;
   players: PlayerPublic[];
   duel: DuelPublic | null;
+  sync: SyncPublic | null;
   duelNumber: number;
   /** Ronda de la eliminatoria (1, 2…). */
   round: number;

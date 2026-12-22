@@ -10,9 +10,14 @@ import {
   usesJudge,
   type Action,
   type AnswerRecord,
+  type PhotoProgress,
   type RoomConfig,
   type RoomState,
+  type SyncPublic,
 } from './net/protocol';
+
+/** Cada cuánto se actualiza, como mucho, el progreso del envío de imágenes. */
+const SYNC_UPDATE_MS = 200;
 
 function shuffle<T>(items: readonly T[], rand: () => number): T[] {
   const a = [...items];
@@ -52,6 +57,11 @@ export class RoomEngine {
   private challengers: string[] = [];
   // Juez: cuántos duelos ha arbitrado cada uno (para repartir el papel)
   private judged = new Map<string, number>();
+  /** ¿Tienen ya todos los móviles la imagen de esta carta? En red lo decide el transporte del host. */
+  isCardReady: (cardId: string) => boolean = () => true;
+  /** Imágenes de una categoría que ya tiene el móvil de un jugador. En red lo mide el transporte del host. */
+  photoProgress: (playerId: string, categoryId: string) => PhotoProgress = () => ({ done: 0, total: 0, ready: true });
+  private syncCheckedAt = 0;
 
   constructor(
     host: { id: string; name: string },
@@ -65,6 +75,7 @@ export class RoomEngine {
       hostId: host.id,
       players: [],
       duel: null,
+      sync: null,
       duelNumber: 0,
       round: 0,
       next: null,
@@ -218,7 +229,10 @@ export class RoomEngine {
     this.deckPos = 0;
   }
 
-  /** Siguiente carta del duelo. Si se acaba el mazo, se baraja la categoría entera (sin repetir la última carta). */
+  /**
+   * Siguiente carta del duelo. Si se acaba el mazo, se baraja la categoría entera (sin repetir la última carta).
+   * Si a algún móvil aún no le ha llegado la imagen, se adelanta la primera carta que sí tengan todos.
+   */
   private draw(): string {
     const category = this.duelCategory!;
     if (this.deckPos >= this.deck.length) {
@@ -228,9 +242,19 @@ export class RoomEngine {
       this.deck = ids;
       this.deckPos = 0;
     }
+    const current = this.s.duel?.cardId;
+    const ready = this.deck.findIndex((x, i) => i >= this.deckPos && x !== current && this.isCardReady(x));
+    if (ready > this.deckPos) this.deck.splice(this.deckPos, 0, ...this.deck.splice(ready, 1));
     const id = this.deck[this.deckPos++];
     this.seenIn(category.id).add(id);
     return id;
+  }
+
+  /** Cartas por orden de salida: las que quedan del duelo en juego y las del siguiente, de fácil a difícil. */
+  upcomingCardIds(): string[] {
+    const current = this.s.phase === 'duel' || this.s.phase === 'sync' ? this.deck.slice(Math.max(0, this.deckPos - 1)) : [];
+    const next = this.s.nextCategoryId ? findCategories([this.s.nextCategoryId])[0].cards : [];
+    return [...current, ...[...next].sort((a, b) => a.level - b.level).map((c) => c.id)];
   }
 
   /** Próximo emparejamiento y su categoría (para el «A continuación…»). */
@@ -287,6 +311,7 @@ export class RoomEngine {
   backToLobby() {
     this.s.phase = 'lobby';
     this.s.duel = null;
+    this.s.sync = null;
     this.s.next = null;
     this.s.nextCategoryId = null;
     this.s.bye = null;
@@ -342,15 +367,66 @@ export class RoomEngine {
     }
   }
 
+  /** Elige la categoría y el mazo; si hay que sincronizar imágenes, el duelo espera a que las tengan todos. */
   private openDuel(a: string, b: string) {
+    const category = this.takeCategory();
+    this.duelCategory = category;
+    this.buildDeck(category);
+    this.updateNext();
+    if (this.s.config.syncPhotos) {
+      const sync = { a, b, categoryId: category.id, players: this.measureSync(a, b, category.id) };
+      if (sync.players.some((p) => !p.ready)) {
+        this.s.sync = sync;
+        this.s.phase = 'sync';
+        this.syncCheckedAt = this.now();
+        this.emit();
+        return;
+      }
+    }
+    this.beginDuel(a, b);
+  }
+
+  /** Cuentan todos los conectados y los dos del duelo: si a uno se le corta la conexión, se le espera. */
+  private measureSync(a: string, b: string, categoryId: string): SyncPublic['players'] {
+    return this.s.players
+      .filter((p) => p.online || p.id === a || p.id === b)
+      .map((p) => {
+        const progress = this.photoProgress(p.id, categoryId);
+        return { id: p.id, ...progress, ready: progress.ready && p.online };
+      });
+  }
+
+  private updateSync() {
+    const sync = this.s.sync!;
+    const t = this.now();
+    if (t - this.syncCheckedAt < SYNC_UPDATE_MS) return;
+    this.syncCheckedAt = t;
+    const players = this.measureSync(sync.a, sync.b, sync.categoryId);
+    if (players.every((p) => p.ready)) return this.endSync();
+    if (JSON.stringify(players) === JSON.stringify(sync.players)) return;
+    sync.players = players;
+    this.emit();
+  }
+
+  /** Empieza el duelo que esperaba a las imágenes. El host también puede llamarla para no esperar más. */
+  endSync() {
+    const sync = this.s.sync;
+    if (this.s.phase !== 'sync' || !sync) return;
+    this.s.sync = null;
+    const { a, b } = sync;
+    const aOn = this.player(a)?.online ?? false;
+    const bOn = this.player(b)?.online ?? false;
+    if (aOn && bOn) return this.beginDuel(a, b);
+    this.recordResult(aOn || !bOn ? a : b, aOn || !bOn ? b : a);
+    this.startNextDuel();
+  }
+
+  private beginDuel(a: string, b: string) {
     const t = this.now();
     const ms = this.s.config.clockSec * 1000;
     const startsAt = t + COUNTDOWN_MS;
     // En rey de la pista empieza el retador; en eliminatoria, al azar.
     const first = this.s.config.format === 'king' ? b : this.rand() < 0.5 ? a : b;
-    const category = this.takeCategory();
-    this.duelCategory = category;
-    this.buildDeck(category);
     const cardId = this.draw();
     this.s.duel = {
       a,
@@ -360,7 +436,7 @@ export class RoomEngine {
       judge: null,
       runningSince: startsAt,
       startsAt,
-      categoryId: category.id,
+      categoryId: this.duelCategory!.id,
       cardId,
       options: this.optionsFor(cardId),
       lock: null,
@@ -370,7 +446,6 @@ export class RoomEngine {
     };
     this.s.duelNumber++;
     this.s.phase = 'duel';
-    this.updateNext();
     this.ensureJudge();
     this.emit();
   }
@@ -516,6 +591,7 @@ export class RoomEngine {
 
   /** Llamar a menudo (unas 10 veces por segundo): fin de bloqueos y relojes a cero. */
   tick() {
+    if (this.s.phase === 'sync') return this.updateSync();
     const d = this.s.duel;
     if (this.s.phase !== 'duel' || !d || d.winner) return;
     const t = this.now();

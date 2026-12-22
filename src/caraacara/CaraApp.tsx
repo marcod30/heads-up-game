@@ -90,6 +90,16 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
           />
           <p className="hint">En red, es el tiempo con el que empiezan las salas que crees (se puede cambiar en la sala).</p>
         </Section>
+        <Section title="Imágenes en red">
+          <Switch
+            id="cara-sync"
+            label="Sincronizar antes de cada duelo"
+            description="El duelo no empieza hasta que todos los móviles tienen sus imágenes. Si no, se van enviando durante la partida."
+            checked={settings.syncPhotos}
+            onChange={(syncPhotos) => updateSettings({ syncPhotos })}
+          />
+          <p className="hint">Se aplica a las salas que crees tú.</p>
+        </Section>
         <Section title="Audio">
           <Switch
             id="cara-music"

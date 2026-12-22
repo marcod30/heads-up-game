@@ -3,7 +3,7 @@ import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
 import { findCard, findCategories, IMAGE_CATEGORIES } from './data';
-import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, usePreload, type RoomHandle } from './hooks';
+import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
@@ -27,6 +27,7 @@ export function HostRoom({ name, settings, onExit }: EntryProps) {
     randomCategories: false,
     judge: true,
     judgeId: null,
+    syncPhotos: settings.syncPhotos,
   });
   return <RoomScreen room={room} settings={settings} onExit={onExit} />;
 }
@@ -46,7 +47,10 @@ interface ScreenProps {
 function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
-  usePreload(state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []));
+  useSharedPhotos(
+    state?.config.randomCategories ? ALL_CATEGORY_IDS : (state?.config.categoryIds ?? []),
+    room.needPhotos,
+  );
 
   if (status === 'notfound') {
     return (
@@ -85,6 +89,7 @@ function RoomScreen({ room, settings, onExit }: ScreenProps) {
 
   let content: ReactNode;
   if (state.phase === 'lobby') content = <Lobby room={room} state={state} onExit={onExit} />;
+  else if (state.phase === 'sync') content = <PhotoSync room={room} state={state} />;
   else if (state.phase === 'duel') content = <OnlineDuel room={room} state={state} settings={settings} />;
   else if (state.phase === 'duelOver') content = <DuelOver room={room} state={state} />;
   else content = <Final room={room} state={state} onExit={onExit} />;
@@ -343,6 +348,13 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
             />
           </Section>
 
+          {room.pendingPhotos > 0 && (
+            <p className="hint" role="status">
+              📤 Enviando fotos a los demás móviles: faltan {room.pendingPhotos}. Puedes empezar ya:{' '}
+              {c.syncPhotos ? 'cada duelo esperará a que estén las suyas.' : 'el resto llega durante la partida.'}
+            </p>
+          )}
+
           <div className="play-bar play-bar--visible play-bar--bottom">
             <button className="btn-start play-bar__go" disabled={!ready} onClick={() => engine.start()}>
               ¡Empezar!
@@ -365,6 +377,65 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
       )}
 
       <LeaveButton onLeave={onExit} label={isHost ? 'Cerrar la sala' : 'Salir de la sala'} />
+    </main>
+  );
+}
+
+// ---------- Envío de imágenes antes del duelo ----------
+
+function PhotoSync({ room, state }: { room: RoomHandle; state: RoomState }) {
+  const { a, b, categoryId, players } = state.sync!;
+  // El host es quien las envía: si contara, el progreso no empezaría en cero.
+  const receivers = players.filter((p) => p.id !== state.hostId);
+  const done = receivers.reduce((n, p) => n + p.done, 0);
+  const total = receivers.reduce((n, p) => n + p.total, 0);
+  const percent = total ? Math.floor((done / total) * 100) : 0;
+  return (
+    <main className="screen cara-center">
+      <div className="duel-intro">
+        <p className="duel-intro__vs">
+          {nameOf(state, a)} <span>vs</span> {nameOf(state, b)}
+        </p>
+        <p className="duel-intro__cat">{categoryLabel(categoryId)}</p>
+      </div>
+      <div className="spinner" aria-hidden />
+      <div className="sync">
+        <p className="sync__title">Transmitiendo imágenes… {percent} %</p>
+        <div
+          className="sync__bar"
+          role="progressbar"
+          aria-label="Imágenes transmitidas"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      </div>
+      <ul className="player-list">
+        {players.map((p) => (
+          <li key={p.id} className="player-list__item">
+            <span className="player-list__name">
+              {nameOf(state, p.id)}
+              {p.id === room.me && <span className="tag">Tú</span>}
+            </span>
+            <span className="sync__count">
+              {p.ready
+                ? '✓ Listo'
+                : state.players.find((x) => x.id === p.id)?.online
+                  ? `${p.done} de ${p.total}`
+                  : 'Sin conexión'}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {room.isHost && room.engine ? (
+        <button className="btn-ghost" onClick={() => room.engine!.endSync()}>
+          Empezar sin esperar
+        </button>
+      ) : (
+        <p className="waiting">El duelo empezará cuando todos estén listos.</p>
+      )}
     </main>
   );
 }

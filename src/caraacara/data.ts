@@ -347,3 +347,21 @@ export function categoryOfCard(id: string): ImageCategory | undefined {
 export function findCategories(ids: string[]): ImageCategory[] {
   return ids.map((id) => IMAGE_CATEGORIES.find((c) => c.id === id)).filter((c): c is ImageCategory => Boolean(c));
 }
+
+/** Identificador de la foto de una carta: su hash o su ruta. Undefined si la carta es un emoji. */
+export function photoIdOf(card: ImageCard): string | undefined {
+  return card.photo ?? card.src;
+}
+
+const PHOTO_IDS = new Set(IMAGE_CATEGORIES.flatMap((c) => c.cards.map(photoIdOf)));
+
+/** Fotos de una categoría (vacío si es de emojis). */
+export function photoIdsOf(categoryId: string): string[] {
+  const ids = findCategories([categoryId]).flatMap((c) => c.cards.map(photoIdOf));
+  return [...new Set(ids)].filter((id) => id !== undefined);
+}
+
+/** ¿Es la foto de alguna carta del juego? (Lo único que se acepta enviar o recibir entre móviles.) */
+export function isKnownPhoto(id: string): boolean {
+  return PHOTO_IDS.has(id);
+}

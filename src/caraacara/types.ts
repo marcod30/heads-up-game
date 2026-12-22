@@ -11,6 +11,8 @@ export interface ImageCard {
   emoji?: string;
   /** …o ruta a una foto dentro de public/ (por ejemplo ./img/animales/perro.webp). */
   src?: string;
+  /** …o identificador (hash) de una foto guardada en el móvil; los demás la reciben del host (ver photoStore.ts). */
+  photo?: string;
 }
 
 export interface ImageCategory {
@@ -28,4 +30,6 @@ export interface CaraSettings {
   clockSec: number;
   sound: boolean;
   music: boolean;
+  /** Salas que cree este móvil: no empezar un duelo hasta que todos tengan sus imágenes. */
+  syncPhotos: boolean;
 }

@@ -1,6 +1,9 @@
 import { Peer, type DataConnection } from 'peerjs';
+import { findCard, isKnownPhoto, photoIdOf, photoIdsOf } from '../data';
 import type { RoomEngine } from '../engine';
-import { clockNow, type Action, type ClientMsg, type HostMsg, type RoomState } from './protocol';
+import { hasPhoto, readPhoto, receivePhoto } from '../media';
+import { clockNow, type Action, type ClientMsg, type HostMsg, type PhotoProgress, type RoomState } from './protocol';
+import { openPhotoChannel, PhotoReceiver, PhotoSender, type PhotoReport, type PhotoSource } from './photoChannel';
 import { hostPeerId, newRoomCode } from './roomLink';
 
 // Conexión entre móviles con WebRTC (PeerJS). El servidor público de PeerJS solo se usa para que los
@@ -12,11 +15,17 @@ const errType = (err: unknown) => (err as { type?: string } | null)?.type ?? '';
 const HEARTBEAT_MS = 3000;
 const STALE_MS = 9000;
 
+const photoIdOfCard = (cardId: string) => {
+  const card = findCard(cardId);
+  return card && photoIdOf(card);
+};
+
 /** Host: guarda el estado de la partida y lo reparte a todos. */
 export class HostTransport {
   code = '';
   private peer: Peer | null = null;
   private conns = new Map<DataConnection, string | null>();
+  private senders = new Map<DataConnection, PhotoSender>();
   private unsubscribe: (() => void) | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private closed = false;
@@ -25,7 +34,48 @@ export class HostTransport {
   constructor(
     private engine: RoomEngine,
     private onStatus: (status: NetStatus, code: string) => void,
-  ) {}
+    /** Fotos que le faltan al móvil que va más atrasado. */
+    private onPendingPhotos: (pending: number) => void,
+  ) {
+    engine.isCardReady = (cardId) => {
+      const photo = photoIdOfCard(cardId);
+      return !photo || ![...this.senders.values()].some((s) => s.isMissing(photo));
+    };
+    engine.photoProgress = (playerId, categoryId) => this.photoProgress(playerId, categoryId);
+  }
+
+  /** Categorías cuyas fotos ya ha preparado el propio host. */
+  private ownCats: string[] = [];
+
+  photosPrepared(cats: string[]) {
+    this.ownCats = cats;
+  }
+
+  private photoProgress(playerId: string, categoryId: string): PhotoProgress {
+    const ids = photoIdsOf(categoryId);
+    if (!ids.length) return { done: 0, total: 0, ready: true };
+    if (playerId === this.engine.getSnapshot().hostId) {
+      return { done: ids.filter(hasPhoto).length, total: ids.length, ready: this.ownCats.includes(categoryId) };
+    }
+    for (const [conn, sender] of this.senders) {
+      if (this.conns.get(conn) === playerId) return sender.progress(categoryId, ids);
+    }
+    return { done: 0, total: ids.length, ready: false };
+  }
+
+  private photos: PhotoSource = {
+    isKnown: isKnownPhoto,
+    load: readPhoto,
+    upcoming: () =>
+      this.engine
+        .upcomingCardIds()
+        .map(photoIdOfCard)
+        .filter((id) => id !== undefined),
+  };
+
+  private reportPhotos = () => {
+    this.onPendingPhotos(Math.max(0, ...[...this.senders.values()].map((s) => s.pending)));
+  };
 
   start(attempt = 0) {
     if (this.closed) return;
@@ -69,6 +119,10 @@ export class HostTransport {
 
   private accept(conn: DataConnection) {
     this.conns.set(conn, null);
+    // Aquí mismo, antes de que se complete la conexión: si no, se perdería la primera petición del jugador.
+    if (conn.peerConnection) {
+      this.senders.set(conn, new PhotoSender(openPhotoChannel(conn.peerConnection), this.photos, this.reportPhotos));
+    }
     conn.on('data', (raw) => this.onData(conn, raw as ClientMsg));
     conn.on('close', () => this.drop(conn));
     conn.on('error', () => this.drop(conn));
@@ -96,6 +150,8 @@ export class HostTransport {
   }
 
   private drop(conn: DataConnection) {
+    this.senders.get(conn)?.close();
+    if (this.senders.delete(conn)) this.reportPhotos();
     const id = this.conns.get(conn);
     if (!this.conns.delete(conn) || !id) return;
     if (![...this.conns.values()].includes(id)) this.engine.setOnline(id, false);
@@ -151,6 +207,8 @@ export class ClientTransport {
   private lastSeen = 0;
   private pings = 0;
   private unavailable = 0;
+  private receiver: PhotoReceiver | null = null;
+  private photoReport: PhotoReport | null = null;
 
   constructor(
     private code: string,
@@ -204,6 +262,9 @@ export class ClientTransport {
       this.send({ t: 'hello', id: this.id, name: this.name });
       this.pings = 0;
       this.ping();
+      this.receiver = new PhotoReceiver(openPhotoChannel(conn.peerConnection), this.photoReport, (id, blob) =>
+        this.onPhoto(id, blob),
+      );
     });
     conn.on('data', (raw) => conn === this.conn && this.onData(raw as HostMsg));
     conn.on('close', () => conn === this.conn && this.scheduleRetry());
@@ -267,6 +328,19 @@ export class ClientTransport {
     } catch {
       /* conexión cerrándose */
     }
+  }
+
+  /** Fotos que faltan en este móvil: se piden al host, y otra vez si se corta la conexión. */
+  needPhotos(report: PhotoReport) {
+    this.photoReport = report;
+    this.receiver?.request(report);
+  }
+
+  private async onPhoto(id: string, blob: Blob) {
+    const ok = await receivePhoto(id, blob);
+    const r = this.photoReport;
+    if (ok && r) this.photoReport = { ...r, ids: r.ids.filter((x) => x !== id) };
+    return ok;
   }
 
   act(a: Action) {

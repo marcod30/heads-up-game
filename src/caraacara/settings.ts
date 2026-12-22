@@ -5,7 +5,12 @@ const SETTINGS_KEY = 'caraacara:settings';
 const NAME_KEY = 'caraacara:name';
 const ID_KEY = 'caraacara:player-id';
 
-export const DEFAULT_CARA_SETTINGS: CaraSettings = { clockSec: DEFAULT_CLOCK, sound: true, music: true };
+export const DEFAULT_CARA_SETTINGS: CaraSettings = {
+  clockSec: DEFAULT_CLOCK,
+  sound: true,
+  music: true,
+  syncPhotos: false,
+};
 
 export function loadCaraSettings(): CaraSettings {
   try {
