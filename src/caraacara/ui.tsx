@@ -1,4 +1,6 @@
-import type { CSSProperties, ReactNode } from 'react';
+import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { SortSelect } from '../components/SortSelect';
+import { sortCategories, useCategorySort } from '../lib/categorySort';
 import { useCategories } from './hooks';
 import { CLOCK_OPTIONS } from './net/protocol';
 
@@ -69,7 +71,9 @@ interface PickerProps {
  * activa el modo «cualquier categoría en cada duelo».
  */
 export function CategoryPicker({ selected, onChange, multiple = false, random = false, onRandomChange }: PickerProps) {
-  const categories = useCategories();
+  const [sort, setSort] = useCategorySort('cara');
+  const all = useCategories();
+  const categories = useMemo(() => sortCategories(all, sort, (c) => c.cards.length), [all, sort]);
   const toggle = (id: string) => {
     if (multiple) onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
     else onChange(selected[0] === id ? [] : [id]);
@@ -114,6 +118,7 @@ export function CategoryPicker({ selected, onChange, multiple = false, random = 
             : 'Se juega una categoría por duelo, en orden aleatorio. Si hay más duelos que categorías, se repiten.'}
         </p>
       )}
+      <SortSelect value={sort} onChange={setSort} unit="respuestas" />
       <div className="grid">
         {categories.map((c) => {
           const on = selected.includes(c.id);

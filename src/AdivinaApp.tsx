@@ -4,7 +4,8 @@ import { CATEGORIES, buildDeck } from './data/categories';
 import { loadSettings, saveSettings } from './lib/utils';
 import { unlockAudio } from './lib/sound';
 import { enterImmersive, exitImmersive, requestMotionPermission } from './lib/device';
-import { loadCustomCategories, saveCustomCategories } from './lib/customCategories';
+import { buildAdivinaBackup, loadCustomCategories, prepareAdivinaRestore, saveCustomCategories } from './lib/customCategories';
+import { BackupSettings } from './components/BackupSettings';
 import { BottomNav, type Tab } from './components/BottomNav';
 import { Home } from './screens/Home';
 import { SettingsScreen } from './screens/SettingsScreen';
@@ -33,7 +34,6 @@ export function AdivinaApp({ menu }: Props) {
   const [motionDenied, setMotionDenied] = useState(false);
   const [round, setRound] = useState(0);
   const [customCategories, setCustomCategories] = useState<Category[]>(loadCustomCategories);
-  // Primero las propias (las más recientes arriba), después las de serie
   const allCategories = useMemo(() => [...customCategories, ...CATEGORIES], [customCategories]);
 
   // Mazo de la partida: une las palabras de todas las categorías elegidas
@@ -44,13 +44,17 @@ export function AdivinaApp({ menu }: Props) {
     return picked.length ? buildDeck(picked) : null;
   }, [selectedIds, allCategories]);
 
+  const storeCustom = (list: Category[]) => {
+    if (!saveCustomCategories(list)) return false;
+    setCustomCategories(list);
+    return true;
+  };
+
   /** Crea o actualiza una categoría propia. Devuelve false si no se pudo guardar. */
   const saveCustom = (cat: Category) => {
     const exists = customCategories.some((c) => c.id === cat.id);
     const next = exists ? customCategories.map((c) => (c.id === cat.id ? cat : c)) : [cat, ...customCategories];
-    if (!saveCustomCategories(next)) return false;
-    setCustomCategories(next);
-    return true;
+    return storeCustom(next);
   };
 
   const deleteCustom = (id: string) => {
@@ -89,7 +93,19 @@ export function AdivinaApp({ menu }: Props) {
     return (
       <>
         {tab === 'settings' ? (
-          <SettingsScreen settings={settings} onChange={updateSettings} />
+          <SettingsScreen
+            settings={settings}
+            onChange={updateSettings}
+            backup={
+              <BackupSettings
+                game="adivina"
+                count={customCategories.length}
+                contents="con sus palabras"
+                build={() => buildAdivinaBackup(customCategories)}
+                prepare={(file) => prepareAdivinaRestore(file, customCategories, storeCustom)}
+              />
+            }
+          />
         ) : tab === 'create' ? (
           <CreateScreen
             customCategories={customCategories}

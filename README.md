@@ -21,6 +21,14 @@ El modo en red usa WebRTC con [PeerJS](https://peerjs.com/): el servidor públic
 
 La música de los duelos se sintetiza con Web Audio (no hay archivos de audio).
 
+### Orden de las categorías
+
+En los dos juegos se elige con un desplegable, que recuerda la última opción de cada uno: alfabético (A-Z o Z-A), por defecto primero, propias primero o por número de palabras o respuestas. Los empates van siempre de la A a la Z.
+
+### Copias de seguridad
+
+En los Ajustes de cada juego se puede guardar un `.zip` con sus categorías propias y restaurarlo en ese móvil o en otro. Contiene `categorias.json` y, en Cara a Cara, las fotos en `fotos/`. Al restaurar se añaden las que falten; si una ya existe y es distinta, se pregunta antes de sustituirla. No se borra ninguna otra. El borrador a medias no se incluye.
+
 ### Categorías propias
 
 En la pestaña «Crear» cada usuario puede hacer sus categorías con fotos: nombre, emoji, color y varias fotos de la galería de golpe. Después se repasan una a una: se escribe la respuesta (30 caracteres como máximo) y, al tocar la dificultad, se pasa a la siguiente. Las dos cosas son obligatorias y hacen falta al menos 4 imágenes.

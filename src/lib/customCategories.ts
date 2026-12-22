@@ -1,6 +1,8 @@
 import type { Category } from '../types';
+import { BackupError, compareBackup, createBackup, openBackup, type RestorePlan } from './backup';
 
 const STORAGE_KEY = 'adivina:custom-categories';
+const ID_PREFIX = 'custom-';
 
 export const MAX_WORD_LENGTH = 60;
 export const MAX_WORDS = 1000;
@@ -50,7 +52,49 @@ export function saveCustomCategories(list: Category[]): boolean {
 }
 
 export function newCategoryId(): string {
-  return `custom-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+  return `${ID_PREFIX}${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+}
+
+// ---------- Copia de seguridad ----------
+
+/** Categorías de una copia, sin fiarse de su contenido. */
+function cleanCategories(data: unknown): Category[] {
+  if (!Array.isArray(data)) return [];
+  return data
+    .filter(isCategory)
+    .filter((c) => c.id.startsWith(ID_PREFIX) && c.id.length <= 60 && /^#[0-9a-f]{3,8}$/i.test(c.color))
+    .map((c) => ({
+      id: c.id,
+      name: c.name.trim().slice(0, MAX_NAME_LENGTH),
+      emoji: c.emoji.slice(0, 40),
+      color: c.color,
+      words: mergeWords([], c.words).words,
+      custom: true,
+    }))
+    .filter((c) => c.name && c.emoji && c.words.length > 0);
+}
+
+export const buildAdivinaBackup = (list: Category[]) => createBackup('adivina', list);
+
+/** `save` guarda la lista completa; devuelve false si no se puede. */
+export async function prepareAdivinaRestore(
+  file: File,
+  current: Category[],
+  save: (list: Category[]) => boolean,
+): Promise<RestorePlan> {
+  const incoming = cleanCategories((await openBackup('adivina', file)).categories);
+  if (!incoming.length) throw new BackupError('Esa copia no tiene ninguna categoría que se pueda restaurar.');
+  const { added, changed, same } = compareBackup(cleanCategories(current), incoming);
+  return {
+    added: added.length,
+    replaced: changed.map((c) => c.name),
+    same,
+    apply: async () => {
+      const merged = [...added, ...current.map((c) => changed.find((x) => x.id === c.id) ?? c)];
+      if (!save(merged)) throw new Error('No se ha podido guardar');
+      return null;
+    },
+  };
 }
 
 // ---------- Palabras ----------

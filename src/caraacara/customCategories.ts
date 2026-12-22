@@ -67,11 +67,16 @@ function setOwn(list: ImageCategory[]) {
   setOwnCategories(list);
 }
 
+export const ownCategories = () => own;
+
 export async function loadOwnCategories(): Promise<void> {
   const list = cleanCategories(await readCategories().catch(() => []));
   // El identificador empieza por la fecha de creación: primero las más nuevas.
   setOwn(list.sort((a, b) => (a.id < b.id ? 1 : -1)));
 }
+
+/** Las fotos solo están en este móvil: pedimos al navegador que no las borre si le falta espacio. */
+const keepStorage = () => void navigator.storage?.persist?.().catch(() => {});
 
 /** Guarda la categoría (con todas las cartas completas). Lanza un error si el móvil no deja guardar. */
 export async function saveOwnCategory(draft: CategoryDraft): Promise<void> {
@@ -84,11 +89,19 @@ export async function saveOwnCategory(draft: CategoryDraft): Promise<void> {
     custom: true,
   };
   await writeCategory(category);
-  // Las fotos solo están en este móvil: pedimos al navegador que no las borre si le falta espacio.
-  void navigator.storage?.persist?.().catch(() => {});
+  keepStorage();
   const old = own.find((c) => c.id === category.id);
   setOwn(old ? own.map((c) => (c === old ? category : c)) : [category, ...own]);
   if (old) await forgetUnused(old.cards);
+}
+
+/** Añade las categorías de una copia (con sus fotos ya guardadas) o sustituye las que tengan el mismo identificador. */
+export async function restoreOwnCategories(list: ImageCategory[]): Promise<void> {
+  for (const c of list) await writeCategory(c);
+  keepStorage();
+  const old = own.filter((c) => list.some((x) => x.id === c.id));
+  await loadOwnCategories();
+  await forgetUnused(old.flatMap((c) => c.cards), (await loadDraft())?.cards);
 }
 
 /** `keep`: cartas que se están editando y cuyas fotos no hay que borrar. */

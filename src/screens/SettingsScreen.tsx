@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import type { Settings } from '../types';
 import { Switch } from '../components/Switch';
 import { DurationSlider } from '../components/DurationSlider';
@@ -6,6 +7,8 @@ import { tiltLabels } from '../lib/utils';
 interface Props {
   settings: Settings;
   onChange: (s: Settings) => void;
+  /** Copia de seguridad de las categorías. */
+  backup: ReactNode;
 }
 
 // Valores fijos del deslizador (en segundos)
@@ -13,7 +16,7 @@ const MIN = 30;
 const MAX = 150;
 const STEP = 30;
 
-export function SettingsScreen({ settings, onChange }: Props) {
+export function SettingsScreen({ settings, onChange, backup }: Props) {
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
   const labels = tiltLabels(settings.invertTilt);
 
@@ -68,6 +71,8 @@ export function SettingsScreen({ settings, onChange }: Props) {
           onChange={(v) => set({ sound: v })}
         />
       </section>
+
+      {backup}
     </main>
   );
 }
