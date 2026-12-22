@@ -8,12 +8,11 @@ export const MAX_WORD_LENGTH = 60;
 export const MAX_WORDS = 1000;
 export const MAX_NAME_LENGTH = 30;
 
-/** Emojis propuestos en el selector (además, se puede escribir cualquier otro). */
+/** Emojis propuestos en el selector (además, se puede escribir cualquier otro). Son 3 filas de 7 (ver .emoji-grid). */
 export const EMOJI_CHOICES = [
-  '⭐', '🎉', '🎵', '🎸', '🎮', '📚', '🎨', '🍕', '🍔', '🍦', '☕', '🍷',
-  '⚽', '🏀', '🚗', '✈️', '🚀', '🏖️', '🏔️', '🌮', '🐶', '🐱', '🦄', '🐉',
-  '👑', '🦸', '🧙', '👻', '🤖', '👽', '💼', '🏠', '🎄', '🎃', '❤️', '😂',
-  '🔥', '💡', '🌈', '🌍', '🎬', '📺', '🎭', '🧩', '🎲', '🏆', '💃', '🍻',
+  '⭐', '🎉', '🎵', '🎮', '📚', '🎨', '🎬',
+  '🍕', '☕', '⚽', '🏆', '🚗', '✈️', '🏖️',
+  '🐶', '🦄', '👑', '👻', '❤️', '😂', '🌍',
 ];
 
 // ---------- Guardado en el móvil ----------

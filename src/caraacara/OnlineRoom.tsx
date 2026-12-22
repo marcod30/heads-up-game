@@ -8,7 +8,7 @@ import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
-import { CategoryPicker, ClockChips, fmtClock, Section, Segmented } from './ui';
+import { CategoryPicker, ClockSlider, fmtClock, Section, Segmented } from './ui';
 import type { CaraSettings } from './types';
 
 interface EntryProps {
@@ -330,8 +330,8 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
               ]}
             />
           </Section>
-          <Section title="Tiempo por jugador">
-            <ClockChips value={c.clockSec} onChange={(clockSec) => engine.setConfig({ clockSec })} />
+          <Section title="Reloj">
+            <ClockSlider id="room-clock" value={c.clockSec} onChange={(clockSec) => engine.setConfig({ clockSec })} />
           </Section>
           <Section title="Categorías">
             <CategoryPicker

@@ -3,17 +3,15 @@ import { unlockAudio } from '../lib/sound';
 import { Switch } from '../components/Switch';
 import { BottomNav, GearIcon, PlayIcon, PlusIcon, type NavItem } from '../components/BottomNav';
 import { BackupSettings } from '../components/BackupSettings';
-import { DurationSlider } from '../components/DurationSlider';
 import { useCategories, useOnline } from './hooks';
 import { loadCaraSettings, loadName, saveCaraSettings, saveName } from './settings';
-import { Section } from './ui';
+import { ClockSlider, Section } from './ui';
 import { buildCaraBackup, prepareCaraRestore } from './backup';
 import { CreateCategory } from './CreateCategory';
 import { loadOwnCategories } from './customCategories';
 import { LocalGame } from './LocalGame';
 import { HostRoom, JoinRoom } from './OnlineRoom';
 import { isValidCode, normalizeCode, rememberRoom } from './net/roomLink';
-import { CLOCK_OPTIONS } from './net/protocol';
 import type { CaraSettings } from './types';
 import './caraacara.css';
 
@@ -71,8 +69,11 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
   if (view.k === 'host') return <HostRoom name={name.trim()} settings={settings} onExit={home} />;
   if (view.k === 'join') return <JoinRoom code={view.code} name={name.trim()} settings={settings} onExit={home} />;
 
-  const nav = (
+  // La barra va siempre en el mismo sitio del árbol: si cada pestaña pintara la suya, React la
+  // volvería a crear al cambiar y no se verían sus animaciones.
+  const withNav = (screen: ReactNode) => (
     <>
+      {screen}
       <BottomNav<CaraTab>
         items={NAV}
         active={view.k === 'settings' || view.k === 'create' ? view.k : 'play'}
@@ -83,28 +84,15 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
   );
 
   if (view.k === 'create') {
-    return (
-      <>
-        <CreateCategory />
-        {nav}
-      </>
-    );
+    return withNav(<CreateCategory />);
   }
 
   if (view.k === 'settings') {
-    return (
-      <main className="screen settings-screen with-nav">
+    return withNav(
+      <main key="settings" className="screen settings-screen with-nav">
         <h1 className="page-title">Ajustes</h1>
         <Section title="Partida">
-          <DurationSlider
-            id="cara-clock"
-            label="Tiempo por jugador"
-            value={settings.clockSec}
-            min={CLOCK_OPTIONS[0]}
-            max={CLOCK_OPTIONS[CLOCK_OPTIONS.length - 1]}
-            step={CLOCK_OPTIONS[1] - CLOCK_OPTIONS[0]}
-            onChange={(clockSec) => updateSettings({ clockSec })}
-          />
+          <ClockSlider id="cara-clock" value={settings.clockSec} onChange={(clockSec) => updateSettings({ clockSec })} />
           <p className="hint">En red, es el tiempo con el que empiezan las salas que crees (se puede cambiar en la sala).</p>
         </Section>
         <Section title="Imágenes en red">
@@ -133,15 +121,14 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
           build={buildCaraBackup}
           prepare={prepareCaraRestore}
         />
-        {nav}
-      </main>
+      </main>,
     );
   }
 
   const validCode = isValidCode(code);
 
-  return (
-    <main className="screen cara-home with-nav">
+  return withNav(
+    <main key="home" className="screen cara-home with-nav">
       <header className="home__header">
         <h1 className="logo cara-logo">
           Cara <span>a</span> Cara
@@ -236,8 +223,6 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
           )}
         </div>
       </Section>
-
-      {nav}
-    </main>
+    </main>,
   );
 }

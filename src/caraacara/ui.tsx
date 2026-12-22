@@ -1,4 +1,5 @@
 import { useMemo, type CSSProperties, type ReactNode } from 'react';
+import { DurationSlider } from '../components/DurationSlider';
 import { SortSelect } from '../components/SortSelect';
 import { sortCategories, useCategorySort } from '../lib/categorySort';
 import { useCategories } from './hooks';
@@ -9,21 +10,18 @@ export function fmtClock(ms: number): string {
   return (Math.floor(Math.max(0, ms) / 100) / 10).toFixed(1);
 }
 
-export function ClockChips({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+/** Tiempo de cada jugador: el mismo deslizador en Ajustes y en la sala. */
+export function ClockSlider({ id, value, onChange }: { id: string; value: number; onChange: (v: number) => void }) {
   return (
-    <div className="chips" role="radiogroup" aria-label="Tiempo por jugador">
-      {CLOCK_OPTIONS.map((s) => (
-        <button
-          key={s}
-          role="radio"
-          aria-checked={s === value}
-          className={`chip ${s === value ? 'chip--on' : ''}`}
-          onClick={() => onChange(s)}
-        >
-          {s} s
-        </button>
-      ))}
-    </div>
+    <DurationSlider
+      id={id}
+      label="Tiempo por jugador"
+      value={value}
+      min={CLOCK_OPTIONS[0]}
+      max={CLOCK_OPTIONS[CLOCK_OPTIONS.length - 1]}
+      step={CLOCK_OPTIONS[1] - CLOCK_OPTIONS[0]}
+      onChange={onChange}
+    />
   );
 }
 
