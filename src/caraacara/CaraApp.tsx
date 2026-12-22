@@ -2,10 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { unlockAudio } from '../lib/sound';
 import { Switch } from '../components/Switch';
 import { BottomNav, GearIcon, PlayIcon, PlusIcon, type NavItem } from '../components/BottomNav';
+import { BackupSettings } from '../components/BackupSettings';
 import { DurationSlider } from '../components/DurationSlider';
-import { useOnline } from './hooks';
+import { useCategories, useOnline } from './hooks';
 import { loadCaraSettings, loadName, saveCaraSettings, saveName } from './settings';
 import { Section } from './ui';
+import { buildCaraBackup, prepareCaraRestore } from './backup';
 import { CreateCategory } from './CreateCategory';
 import { loadOwnCategories } from './customCategories';
 import { LocalGame } from './LocalGame';
@@ -40,6 +42,7 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
   );
   const [nameError, setNameError] = useState(false);
   const online = useOnline();
+  const ownCount = useCategories().filter((c) => c.custom).length;
 
   useEffect(() => void loadOwnCategories(), []);
 
@@ -123,6 +126,13 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
           />
           <Switch id="cara-sound" label="Sonidos" checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
         </Section>
+        <BackupSettings
+          game="cara"
+          count={ownCount}
+          contents="con las fotos, las respuestas y las dificultades"
+          build={buildCaraBackup}
+          prepare={prepareCaraRestore}
+        />
         {nav}
       </main>
     );

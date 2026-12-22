@@ -20,7 +20,7 @@ import type { PhotoProgress } from './protocol';
 const CHANNEL_ID = 100;
 const CHUNK_BYTES = 16 * 1024;
 const MAX_QUEUED_BYTES = 64 * 1024;
-const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
+export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_CATEGORIES_BYTES = 8 * 1024 * 1024;
 /** Una lista más larga no cabría en un mensaje (256 KB como máximo). */
 const MAX_WANTED = 2000;

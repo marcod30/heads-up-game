@@ -1,4 +1,6 @@
-import type { CSSProperties } from 'react';
+import { useMemo, type CSSProperties } from 'react';
+import { SortSelect } from '../components/SortSelect';
+import { sortCategories, useCategorySort } from '../lib/categorySort';
 import type { Category } from '../types';
 
 interface Props {
@@ -12,6 +14,8 @@ interface Props {
 
 export function Home({ categories, selectedIds, wordCount, onToggle, onClear, onPlay }: Props) {
   const count = selectedIds.length;
+  const [sort, setSort] = useCategorySort('adivina');
+  const sorted = useMemo(() => sortCategories(categories, sort, (c) => c.words.length), [categories, sort]);
   return (
     <main className="screen home with-nav">
       <header className="home__header">
@@ -21,8 +25,10 @@ export function Home({ categories, selectedIds, wordCount, onToggle, onClear, on
         <p className="tagline">Elige una o varias categorías y a jugar.</p>
       </header>
 
+      <SortSelect value={sort} onChange={setSort} unit="palabras" />
+
       <section className="grid" aria-label="Categorías">
-        {categories.map((c) => {
+        {sorted.map((c) => {
           const selected = selectedIds.includes(c.id);
           return (
             <button
