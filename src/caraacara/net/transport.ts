@@ -1,5 +1,6 @@
 import { Peer, type DataConnection } from 'peerjs';
-import { findCard, isKnownPhoto, photoIdOf, photoIdsOf } from '../data';
+import { cleanCategories } from '../customCategories';
+import { addRoomCategories, findCard, findCategories, isKnownPhoto, photoIdOf, photoIdsOf } from '../data';
 import type { RoomEngine } from '../engine';
 import { hasPhoto, readPhoto, receivePhoto } from '../media';
 import { clockNow, type Action, type ClientMsg, type HostMsg, type PhotoProgress, type RoomState } from './protocol';
@@ -66,6 +67,7 @@ export class HostTransport {
   private photos: PhotoSource = {
     isKnown: isKnownPhoto,
     load: readPhoto,
+    categories: (ids) => findCategories(ids).filter((c) => c.custom),
     upcoming: () =>
       this.engine
         .upcomingCardIds()
@@ -209,6 +211,7 @@ export class ClientTransport {
   private unavailable = 0;
   private receiver: PhotoReceiver | null = null;
   private photoReport: PhotoReport | null = null;
+  private unknownCats: string[] = [];
 
   constructor(
     private code: string,
@@ -262,8 +265,12 @@ export class ClientTransport {
       this.send({ t: 'hello', id: this.id, name: this.name });
       this.pings = 0;
       this.ping();
-      this.receiver = new PhotoReceiver(openPhotoChannel(conn.peerConnection), this.photoReport, (id, blob) =>
-        this.onPhoto(id, blob),
+      this.receiver = new PhotoReceiver(
+        openPhotoChannel(conn.peerConnection),
+        this.photoReport,
+        this.unknownCats,
+        (id, blob) => this.onPhoto(id, blob),
+        (data) => addRoomCategories(cleanCategories(data)),
       );
     });
     conn.on('data', (raw) => conn === this.conn && this.onData(raw as HostMsg));
@@ -334,6 +341,12 @@ export class ClientTransport {
   needPhotos(report: PhotoReport) {
     this.photoReport = report;
     this.receiver?.request(report);
+  }
+
+  /** Categorías de la partida que este móvil no conoce: se piden sus datos al host. */
+  needCategories(ids: string[]) {
+    this.unknownCats = ids;
+    this.receiver?.requestCategories(ids);
   }
 
   private async onPhoto(id: string, blob: Blob) {

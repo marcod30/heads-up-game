@@ -333,27 +333,66 @@ export const IMAGE_CATEGORIES: ImageCategory[] = [
   },
 ];
 
-const CARD_INDEX = new Map<string, { card: ImageCard; category: ImageCategory }>();
-for (const category of IMAGE_CATEGORIES) for (const card of category.cards) CARD_INDEX.set(card.id, { card, category });
+// ---------- Categorías en juego: las de serie y las creadas por los usuarios ----------
+
+let ownCategories: ImageCategory[] = [];
+/** Dentro de la sala de otro, sus categorías sustituyen a las propias. */
+let roomCategories: ImageCategory[] | null = null;
+let categories = IMAGE_CATEGORIES;
+let cardIndex = new Map<string, { card: ImageCard; category: ImageCategory }>();
+let photoIds = new Set<string>();
+const listeners = new Set<() => void>();
+
+function rebuild() {
+  categories = [...(roomCategories ?? ownCategories), ...IMAGE_CATEGORIES];
+  cardIndex = new Map(categories.flatMap((category) => category.cards.map((card) => [card.id, { card, category }])));
+  photoIds = new Set(categories.flatMap((c) => c.cards.map(photoIdOf)).filter((id) => id !== undefined));
+  listeners.forEach((fn) => fn());
+}
+
+export function subscribeCategories(fn: () => void) {
+  listeners.add(fn);
+  return () => {
+    listeners.delete(fn);
+  };
+}
+
+/** Todas las que se pueden elegir (primero las creadas por el usuario). La misma lista mientras no cambien. */
+export const allCategories = () => categories;
+
+export function setOwnCategories(list: ImageCategory[]) {
+  ownCategories = list;
+  rebuild();
+}
+
+/** Categorías recibidas del host; null al salir de su sala. */
+export function setRoomCategories(list: ImageCategory[] | null) {
+  roomCategories = list;
+  rebuild();
+}
+
+export function addRoomCategories(list: ImageCategory[]) {
+  if (!roomCategories) return; // ya ha salido de la sala
+  const others = roomCategories.filter((c) => !list.some((x) => x.id === c.id));
+  setRoomCategories([...others, ...list]);
+}
 
 export function findCard(id: string | null | undefined): ImageCard | undefined {
-  return id ? CARD_INDEX.get(id)?.card : undefined;
+  return id ? cardIndex.get(id)?.card : undefined;
 }
 
 export function categoryOfCard(id: string): ImageCategory | undefined {
-  return CARD_INDEX.get(id)?.category;
+  return cardIndex.get(id)?.category;
 }
 
 export function findCategories(ids: string[]): ImageCategory[] {
-  return ids.map((id) => IMAGE_CATEGORIES.find((c) => c.id === id)).filter((c): c is ImageCategory => Boolean(c));
+  return ids.map((id) => categories.find((c) => c.id === id)).filter((c): c is ImageCategory => Boolean(c));
 }
 
 /** Identificador de la foto de una carta: su hash o su ruta. Undefined si la carta es un emoji. */
 export function photoIdOf(card: ImageCard): string | undefined {
   return card.photo ?? card.src;
 }
-
-const PHOTO_IDS = new Set(IMAGE_CATEGORIES.flatMap((c) => c.cards.map(photoIdOf)));
 
 /** Fotos de una categoría (vacío si es de emojis). */
 export function photoIdsOf(categoryId: string): string[] {
@@ -363,5 +402,7 @@ export function photoIdsOf(categoryId: string): string[] {
 
 /** ¿Es la foto de alguna carta del juego? (Lo único que se acepta enviar o recibir entre móviles.) */
 export function isKnownPhoto(id: string): boolean {
-  return PHOTO_IDS.has(id);
+  return photoIds.has(id);
 }
+
+rebuild();

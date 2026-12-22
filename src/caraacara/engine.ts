@@ -1,4 +1,4 @@
-import { categoryOfCard, findCard, findCategories, IMAGE_CATEGORIES } from './data';
+import { allCategories, categoryOfCard, findCard, findCategories } from './data';
 import type { ImageCategory, Level } from './types';
 import {
   clockNow,
@@ -72,6 +72,7 @@ export class RoomEngine {
     this.s = {
       phase: 'lobby',
       config: { ...config },
+      poolIds: [],
       hostId: host.id,
       players: [],
       duel: null,
@@ -83,6 +84,7 @@ export class RoomEngine {
       bye: null,
       champion: null,
     };
+    this.s.poolIds = this.categoryPool();
     this.addPlayer(host.id, host.name);
   }
 
@@ -167,6 +169,7 @@ export class RoomEngine {
   setConfig(patch: Partial<RoomConfig>) {
     if (this.s.phase !== 'lobby') return;
     this.s.config = { ...this.s.config, ...patch };
+    this.s.poolIds = this.categoryPool();
     this.sanitizeJudge();
     this.emit();
   }
@@ -185,7 +188,7 @@ export class RoomEngine {
   /** Categorías entre las que se reparte la partida. */
   private categoryPool(): string[] {
     const c = this.s.config;
-    return (c.randomCategories ? IMAGE_CATEGORIES : findCategories(c.categoryIds)).map((x) => x.id);
+    return (c.randomCategories ? allCategories() : findCategories(c.categoryIds)).map((x) => x.id);
   }
 
   /** Cuando se acaba la cola se vuelve a barajar, sin repetir seguida la última categoría jugada. */
@@ -510,7 +513,7 @@ export class RoomEngine {
     const sameCategory = categoryOfCard(cardId)?.cards.map((c) => c.answer) ?? [];
     const pool = [...new Set(sameCategory.filter((a) => a !== card.answer))];
     if (pool.length < 3) {
-      const all = IMAGE_CATEGORIES.flatMap((c) => c.cards.map((x) => x.answer));
+      const all = allCategories().flatMap((c) => c.cards.map((x) => x.answer));
       for (const a of shuffle(all, this.rand)) if (a !== card.answer && !pool.includes(a)) pool.push(a);
     }
     return shuffle([card.answer, ...shuffle(pool, this.rand).slice(0, 3)], this.rand);

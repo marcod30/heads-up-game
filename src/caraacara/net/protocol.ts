@@ -101,6 +101,8 @@ export type Phase = 'lobby' | 'sync' | 'duel' | 'duelOver' | 'final';
 export interface RoomState {
   phase: Phase;
   config: RoomConfig;
+  /** Categorías que pueden salir en la partida (con «Cualquiera», todas las que tiene el host). */
+  poolIds: string[];
   hostId: string;
   players: PlayerPublic[];
   duel: DuelPublic | null;

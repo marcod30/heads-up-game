@@ -1,8 +1,8 @@
 import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Category } from '../types';
+import { CategoryFields, CategoryPreview, MyCategories, plural } from '../components/CategoryForm';
 import {
   EMOJI_CHOICES,
-  MAX_NAME_LENGTH,
   MAX_WORD_LENGTH,
   MAX_WORDS,
   mergeWords,
@@ -27,26 +27,12 @@ interface Draft {
 
 type Notice = { kind: 'ok' | 'warn'; text: string } | null;
 
-/** Primer carácter visible (un emoji compuesto cuenta como uno). */
-function firstGrapheme(text: string): string {
-  const t = text.trim();
-  if (!t) return '';
-  if ('Segmenter' in Intl) {
-    const seg = new Intl.Segmenter('es', { granularity: 'grapheme' });
-    for (const { segment } of seg.segment(t)) return segment;
-  }
-  return Array.from(t)[0];
-}
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-
 export function CreateScreen({ customCategories, colors, onSave, onDelete }: Props) {
   const empty = (): Draft => ({ id: null, name: '', emoji: EMOJI_CHOICES[0], color: colors[0], words: [] });
   const [draft, setDraft] = useState<Draft>(empty);
   const [wordInput, setWordInput] = useState('');
-  const [customEmoji, setCustomEmoji] = useState('');
+  const [formKey, setFormKey] = useState(0); // al cambiar, el formulario empieza limpio
   const [notice, setNotice] = useState<Notice>(null);
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [triedSave, setTriedSave] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const topRef = useRef<HTMLHeadingElement>(null);
@@ -95,14 +81,13 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
     setDraft({ id: c.id, name: c.name, emoji: c.emoji, color: c.color, words: [...c.words] });
     setNotice(null);
     setTriedSave(false);
-    setConfirmDelete(null);
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const reset = () => {
     setDraft(empty());
     setWordInput('');
-    setCustomEmoji('');
+    setFormKey((k) => k + 1);
     setTriedSave(false);
   };
 
@@ -141,83 +126,15 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
         </p>
       )}
 
-      {/* Vista previa con el mismo aspecto que en la portada */}
-      <div className="create-preview">
-        <div className="card card--preview" aria-hidden>
-          <span className="card__emoji">{draft.emoji}</span>
-          <span className="card__name">{name || 'Tu categoría'}</span>
-          <span className="card__count">{plural(draft.words.length, 'palabra', 'palabras')}</span>
-        </div>
-      </div>
-
-      <section className="settings-group">
-        <label htmlFor="cat-name" className="settings-group__title">
-          Nombre
-        </label>
-        <input
-          id="cat-name"
-          className={`text-input ${triedSave && !name ? 'text-input--error' : ''}`}
-          value={draft.name}
-          maxLength={MAX_NAME_LENGTH}
-          placeholder="Ej.: Series de los 90"
-          autoComplete="off"
-          onChange={(e) => update({ name: e.target.value })}
-        />
-        {triedSave && !name && <span className="field-error">Ponle un nombre a la categoría.</span>}
-      </section>
-
-      <section className="settings-group" aria-labelledby="emoji-title">
-        <h2 id="emoji-title" className="settings-group__title">
-          Emoji
-        </h2>
-        <div className="emoji-grid" role="radiogroup" aria-labelledby="emoji-title">
-          {EMOJI_CHOICES.map((e) => (
-            <button
-              key={e}
-              role="radio"
-              aria-checked={draft.emoji === e}
-              aria-label={e}
-              className={`emoji-option ${draft.emoji === e ? 'emoji-option--on' : ''}`}
-              onClick={() => update({ emoji: e })}
-            >
-              {e}
-            </button>
-          ))}
-        </div>
-        <label className="emoji-custom">
-          <span>¿Otro? Escríbelo aquí</span>
-          <input
-            className="text-input text-input--emoji"
-            value={customEmoji}
-            placeholder="😎"
-            aria-label="Escribe cualquier emoji"
-            onChange={(e) => {
-              const g = firstGrapheme(e.target.value);
-              setCustomEmoji(g);
-              if (g) update({ emoji: g });
-            }}
-          />
-        </label>
-      </section>
-
-      <section className="settings-group" aria-labelledby="color-title">
-        <h2 id="color-title" className="settings-group__title">
-          Color
-        </h2>
-        <div className="color-row" role="radiogroup" aria-labelledby="color-title">
-          {colors.map((c) => (
-            <button
-              key={c}
-              role="radio"
-              aria-checked={draft.color === c}
-              aria-label={`Color ${c}`}
-              className={`color-swatch ${draft.color === c ? 'color-swatch--on' : ''}`}
-              style={{ '--swatch': c } as CSSProperties}
-              onClick={() => update({ color: c })}
-            />
-          ))}
-        </div>
-      </section>
+      <CategoryPreview value={draft} count={plural(draft.words.length, 'palabra', 'palabras')} />
+      <CategoryFields
+        key={formKey}
+        value={draft}
+        onChange={update}
+        colors={colors}
+        placeholder="Ej.: Series de los 90"
+        showErrors={triedSave}
+      />
 
       <section className="settings-group" aria-labelledby="words-title">
         <h2 id="words-title" className="settings-group__title">
@@ -288,45 +205,14 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
         )}
       </div>
 
-      {customCategories.length > 0 && (
-        <section className="settings-group" aria-labelledby="mine-title">
-          <h2 id="mine-title" className="settings-group__title">
-            Tus categorías
-          </h2>
-          <ul className="mine-list">
-            {customCategories.map((c) => (
-              <li key={c.id} className="mine-item" style={{ '--accent': c.color } as CSSProperties}>
-                <span className="mine-item__emoji" aria-hidden>
-                  {c.emoji}
-                </span>
-                <span className="mine-item__text">
-                  <span className="mine-item__name">{c.name}</span>
-                  <span className="mine-item__count">{plural(c.words.length, 'palabra', 'palabras')}</span>
-                </span>
-                {confirmDelete === c.id ? (
-                  <span className="mine-item__actions">
-                    <button className="mini-btn mini-btn--danger" onClick={() => { onDelete(c.id); setConfirmDelete(null); if (draft.id === c.id) reset(); }}>
-                      Borrar
-                    </button>
-                    <button className="mini-btn" onClick={() => setConfirmDelete(null)}>
-                      No
-                    </button>
-                  </span>
-                ) : (
-                  <span className="mine-item__actions">
-                    <button className="mini-btn" onClick={() => edit(c)} aria-label={`Editar ${c.name}`}>
-                      Editar
-                    </button>
-                    <button className="mini-btn" onClick={() => setConfirmDelete(c.id)} aria-label={`Borrar ${c.name}`}>
-                      Borrar
-                    </button>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      <MyCategories
+        items={customCategories.map((c) => ({ ...c, count: plural(c.words.length, 'palabra', 'palabras') }))}
+        onEdit={(id) => edit(customCategories.find((c) => c.id === id)!)}
+        onDelete={(id) => {
+          onDelete(id);
+          if (draft.id === id) reset();
+        }}
+      />
     </main>
   );
 }

@@ -1,6 +1,6 @@
 import { useState, useSyncExternalStore } from 'react';
 import { isKnownPhoto, photoIdOf } from './data';
-import { hashPhoto, isHashId, loadPhoto, savePhoto } from './photoStore';
+import { deletePhotos, hashPhoto, isHashId, loadPhoto, savePhoto } from './photoStore';
 import type { ImageCard } from './types';
 
 /** Fotos listas para pintar en este móvil: identificador de la foto → URL. */
@@ -57,6 +57,28 @@ export function missingPhotos(cards: ImageCard[]): string[] {
   return [...new Set(ids)].filter((id): id is string => id !== undefined && !urls.has(id));
 }
 
+/** Prepara fotos guardadas en este móvil para poder pintarlas. */
+export async function preparePhotos(ids: string[]): Promise<void> {
+  await Promise.all(ids.filter((id) => !urls.has(id)).map(prepare));
+}
+
+/** Guarda una foto añadida por el usuario, lista para pintar. Devuelve su identificador. */
+export async function addPhoto(blob: Blob): Promise<string> {
+  const id = await savePhoto(blob);
+  if (!urls.has(id)) setUrl(id, URL.createObjectURL(blob));
+  return id;
+}
+
+/** Borra fotos que ya no usa ninguna categoría de este móvil. */
+export async function forgetPhotos(ids: string[]): Promise<void> {
+  for (const id of ids) {
+    const url = urls.get(id);
+    if (url) URL.revokeObjectURL(url);
+    urls.delete(id);
+  }
+  if (ids.length) await deletePhotos(ids).catch(() => {});
+}
+
 export const hasPhoto = (id: string) => urls.has(id);
 
 /** Host: contenido de una foto para enviarla a otro móvil. */
@@ -79,8 +101,8 @@ export async function receivePhoto(id: string, blob: Blob): Promise<boolean> {
 }
 
 /** Pinta la imagen de una carta (foto o emoji) ocupando el hueco disponible. */
-export function CardImage({ card, className = '' }: { card: ImageCard; className?: string }) {
-  const id = photoIdOf(card);
+export function CardImage({ card, className = '' }: { card: Pick<ImageCard, 'emoji' | 'src' | 'photo'>; className?: string }) {
+  const id = card.photo ?? card.src;
   const ready = useSyncExternalStore(subscribe, () => (id ? urls.get(id) : undefined));
   const [broken, setBroken] = useState<string | null>(null);
   if (id) {

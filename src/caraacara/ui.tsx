@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from 'react';
-import { IMAGE_CATEGORIES } from './data';
+import { useCategories } from './hooks';
 import { CLOCK_OPTIONS } from './net/protocol';
 
 /** 38.4 (siempre con una décima, redondeando hacia abajo). */
@@ -69,15 +69,16 @@ interface PickerProps {
  * activa el modo «cualquier categoría en cada duelo».
  */
 export function CategoryPicker({ selected, onChange, multiple = false, random = false, onRandomChange }: PickerProps) {
+  const categories = useCategories();
   const toggle = (id: string) => {
     if (multiple) onChange(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
     else onChange(selected[0] === id ? [] : [id]);
   };
   const pickRandom = () => {
-    const others = IMAGE_CATEGORIES.filter((c) => !(selected.length === 1 && selected[0] === c.id));
+    const others = categories.filter((c) => !(selected.length === 1 && selected[0] === c.id));
     onChange([others[Math.floor(Math.random() * others.length)].id]);
   };
-  const notes = IMAGE_CATEGORIES.filter((c) => c.note && (random || selected.includes(c.id)));
+  const notes = categories.filter((c) => c.note && (random || selected.includes(c.id)));
   return (
     <div className="picker">
       <div className="picker__actions">
@@ -114,7 +115,7 @@ export function CategoryPicker({ selected, onChange, multiple = false, random = 
         </p>
       )}
       <div className="grid">
-        {IMAGE_CATEGORIES.map((c) => {
+        {categories.map((c) => {
           const on = selected.includes(c.id);
           return (
             <button
@@ -131,7 +132,10 @@ export function CategoryPicker({ selected, onChange, multiple = false, random = 
                 {c.emoji}
               </span>
               <span className="card__name">{c.name}</span>
-              <span className="card__count">{c.cards.length} imágenes</span>
+              <span className="card__count">
+                {c.cards.length} imágenes
+                {c.custom && <span className="card__tag">Tuya</span>}
+              </span>
             </button>
           );
         })}
