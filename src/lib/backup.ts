@@ -1,11 +1,12 @@
 import type { GameId } from '../components/GameMenu';
+import { downloadFile, shareFile } from './share';
 import { openZip, writeZip } from './zip';
 
 // Copias de seguridad de las categorías propias: un ZIP con categorias.json y, en Cara a Cara, las fotos.
 // Cada juego tiene la suya.
 
-const APP = 'heads-up-game';
-const VERSION = 1;
+export const APP = 'heads-up-game';
+export const VERSION = 1;
 const MANIFEST = 'categorias.json';
 const MAX_MANIFEST_BYTES = 20 * 1024 * 1024;
 
@@ -19,6 +20,31 @@ export function createBackup(game: GameId, categories: unknown[], files: { name:
   const manifest = { app: APP, version: VERSION, game, createdAt: new Date().toISOString(), categories };
   const data = new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' });
   return writeZip([{ name: MANIFEST, data }, ...files]);
+}
+
+interface Manifest {
+  app?: unknown;
+  version?: unknown;
+  game?: unknown;
+  categories?: unknown;
+}
+
+/** Comprueba que el archivo es de este juego y de una versión conocida. */
+export function checkManifest(manifest: Manifest | null, game: GameId): asserts manifest is Manifest {
+  if (manifest?.app !== APP) throw new BackupError('Ese archivo no tiene categorías de este juego.');
+  if (manifest.game !== game) {
+    const other = GAME_NAMES[manifest.game as GameId];
+    throw new BackupError(other ? `Ese archivo es de ${other}: ábrelo desde ese juego.` : 'Ese archivo es de otro juego.');
+  }
+  if (typeof manifest.version !== 'number' || manifest.version > VERSION) {
+    throw new BackupError('Ese archivo es de una versión más nueva del juego. Actualiza la app y vuelve a intentarlo.');
+  }
+}
+
+/** ¿Es un ZIP? Se mira el contenido: al descargarlo, el nombre puede haber cambiado. */
+export async function isZip(file: Blob): Promise<boolean> {
+  const [p, k] = new Uint8Array(await file.slice(0, 2).arrayBuffer());
+  return p === 0x50 && k === 0x4b;
 }
 
 export interface OpenBackup {
@@ -36,22 +62,13 @@ export async function openBackup(game: GameId, file: Blob): Promise<OpenBackup> 
     .filter((n) => (n === MANIFEST || n.endsWith(`/${MANIFEST}`)) && !n.startsWith('__MACOSX/'))
     .sort((a, b) => a.length - b.length)[0];
   const bytes = path ? await zip.read(path, MAX_MANIFEST_BYTES) : null;
-  let manifest: { app?: unknown; version?: unknown; game?: unknown; categories?: unknown } | null = null;
+  let manifest: Manifest | null = null;
   try {
     if (bytes) manifest = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
     /* se trata abajo como copia no válida */
   }
-  if (manifest?.app !== APP) throw new BackupError('Ese .zip no es una copia de categorías de este juego.');
-  if (manifest.game !== game) {
-    const other = GAME_NAMES[manifest.game as GameId];
-    throw new BackupError(
-      other ? `Esa copia es de ${other}: restáurala en los ajustes de ese juego.` : 'Esa copia es de otro juego.',
-    );
-  }
-  if (typeof manifest.version !== 'number' || manifest.version > VERSION) {
-    throw new BackupError('Esa copia es de una versión más nueva del juego. Actualiza la app y vuelve a intentarlo.');
-  }
+  checkManifest(manifest, game);
   const folder = path.slice(0, -MANIFEST.length);
   return { categories: manifest.categories, read: (name, max) => zip.read(folder + name, max) };
 }
@@ -79,29 +96,10 @@ export function compareBackup<T extends { id: string; name: string }>(current: T
 export async function deliverBackup(game: GameId, zip: Blob): Promise<boolean> {
   const d = new Date();
   const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-  const name = `${FILE_NAMES[game]}-categorias-${day}.zip`;
+  const file = new File([zip], `${FILE_NAMES[game]}-categorias-${day}.zip`, { type: zip.type });
 
   // En iPhone, una app instalada no tiene descargas: el menú de compartir permite «Guardar en Archivos».
-  if ((navigator as Navigator & { standalone?: boolean }).standalone) {
-    const file = new File([zip], name, { type: zip.type });
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file] });
-        return true;
-      } catch (err) {
-        if ((err as DOMException).name === 'AbortError') return false;
-        /* si no deja compartir, se intenta descargar */
-      }
-    }
-  }
-
-  const url = URL.createObjectURL(zip);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  if ((navigator as Navigator & { standalone?: boolean }).standalone) return (await shareFile(file)) !== 'cancelled';
+  downloadFile(file);
   return true;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { CategoryFields, CategoryPreview, MyCategories, plural } from '../components/CategoryForm';
+import { CategoryFields, CategoryPreview, plural } from '../components/CategoryForm';
+import { MyCategories } from '../components/MyCategories';
 import { EMOJI_CHOICES } from '../lib/customCategories';
 import { CardEditor, LEVELS } from './CardEditor';
 import {
@@ -21,6 +22,7 @@ import { IMAGE_CATEGORIES } from './data';
 import { useCategories } from './hooks';
 import { addPhoto, CardImage, preparePhotos } from './media';
 import { shrinkPhoto, suggestAnswer } from './photoImport';
+import { buildCaraShare, prepareCaraImport } from './share';
 
 const COLORS = [...new Set(IMAGE_CATEGORIES.map((c) => c.color))];
 const EMPTY: CategoryDraft = { id: null, name: '', emoji: EMOJI_CHOICES[0], color: COLORS[0], cards: [] };
@@ -179,9 +181,21 @@ export function CreateCategory() {
 
   return (
     <main className="screen create-screen with-nav" style={{ '--accent': draft.color } as CSSProperties}>
-      <h1 ref={topRef} className="page-title">
+      <h1 className="page-title">Categorías</h1>
+
+      <MyCategories
+        items={mine.map((c) => ({ ...c, count: images(c.cards.length) }))}
+        onEdit={(id) => void edit(id)}
+        onDelete={(id) => void remove(id)}
+        confirmEdit={changed}
+        disabled={!!importing}
+        buildShare={buildCaraShare}
+        prepareImport={prepareCaraImport}
+      />
+
+      <h2 ref={topRef} className="page-title create-title">
         {draft.id ? 'Editar categoría' : 'Nueva categoría'}
-      </h1>
+      </h2>
 
       {notice && (
         <p className={`notice notice--${notice.kind}`} role="status">
@@ -267,15 +281,6 @@ export function CreateCategory() {
           </button>
         )}
       </div>
-
-      {!importing && (
-        <MyCategories
-          items={mine.map((c) => ({ ...c, count: images(c.cards.length) }))}
-          onEdit={(id) => void edit(id)}
-          onDelete={(id) => void remove(id)}
-          confirmEdit={changed}
-        />
-      )}
 
       {queue && (
         <CardEditor
