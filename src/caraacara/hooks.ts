@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { RoomEngine } from './engine';
 import { allCategories, findCategories, setRoomCategories, subscribeCategories } from './data';
+import { dropUnusedPhotos, keepCategories, type KeptCategory } from './customCategories';
 import { missingPhotos, preloadImages } from './media';
 import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
@@ -172,11 +173,36 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
   };
 }
 
-export function useClientRoom(code: string, me: string, name: string): RoomHandle {
+/**
+ * Sala de otro. Al salir se borran sus categorías y sus fotos; con `keepPlayed`, las que se hayan jugado
+ * y no se tengan ya se guardan como propias, y se avisa con `onKept`.
+ */
+export function useClientRoom(
+  code: string,
+  me: string,
+  name: string,
+  keepPlayed: boolean,
+  onKept: (kept: KeptCategory[]) => void,
+): RoomHandle {
   const [state, setState] = useState<RoomState | null>(null);
   const [status, setStatus] = useState<NetStatus>('connecting');
   const [byeReason, setByeReason] = useState<string | null>(null);
   const ref = useRef<ClientTransport | null>(null);
+  const playedIds = useRef<string[]>([]);
+  const kept = useRef<KeptCategory[]>([]);
+
+  const phase = state?.phase;
+  const duelNumber = state?.duelNumber;
+  useEffect(() => {
+    playedIds.current = state?.playedIds ?? [];
+    if (!keepPlayed) return;
+    void keepCategories(findCategories(playedIds.current), false).then(
+      (list) => kept.current.push(...list),
+      () => {},
+    );
+    // Basta con mirarlo al empezar y al acabar cada duelo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, duelNumber, keepPlayed]);
 
   useEffect(() => {
     const t = new ClientTransport(code, me, name, { onState: setState, onStatus: setStatus, onBye: setByeReason });
@@ -185,8 +211,18 @@ export function useClientRoom(code: string, me: string, name: string): RoomHandl
     t.connect();
     return () => {
       t.close();
+      const played = keepPlayed ? findCategories(playedIds.current) : [];
       setRoomCategories(null);
+      void keepCategories(played, true)
+        .catch(() => [])
+        .then((list) => {
+          const all = [...kept.current, ...list];
+          kept.current = [];
+          if (all.length) onKept(all);
+          return dropUnusedPhotos();
+        });
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [code, me, name]);
 
   return {

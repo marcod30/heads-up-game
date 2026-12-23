@@ -73,6 +73,7 @@ export class RoomEngine {
       phase: 'lobby',
       config: { ...config },
       poolIds: [],
+      playedIds: [],
       hostId: host.id,
       players: [],
       duel: null,
@@ -448,6 +449,7 @@ export class RoomEngine {
       winner: null,
     };
     this.s.duelNumber++;
+    this.s.playedIds = [...new Set([...this.s.playedIds, this.duelCategory!.id])];
     this.s.phase = 'duel';
     this.ensureJudge();
     this.emit();

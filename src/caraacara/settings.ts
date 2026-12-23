@@ -10,6 +10,7 @@ export const DEFAULT_CARA_SETTINGS: CaraSettings = {
   sound: true,
   music: true,
   syncPhotos: false,
+  keepPlayed: false,
 };
 
 export function loadCaraSettings(): CaraSettings {

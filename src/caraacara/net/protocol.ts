@@ -103,6 +103,8 @@ export interface RoomState {
   config: RoomConfig;
   /** Categorías que pueden salir en la partida (con «Cualquiera», todas las que tiene el host). */
   poolIds: string[];
+  /** Categorías con las que ya se ha jugado algún duelo en esta sala. */
+  playedIds: string[];
   hostId: string;
   players: PlayerPublic[];
   duel: DuelPublic | null;

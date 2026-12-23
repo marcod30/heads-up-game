@@ -69,6 +69,8 @@ export async function savePhoto(blob: Blob): Promise<string> {
 
 export const deletePhotos = (ids: string[]) => write(STORE, (s) => ids.forEach((id) => s.delete(id)));
 
+export const readPhotoIds = async () => (await read(STORE, (s) => s.getAllKeys())).map(String);
+
 export const readCategories = () => read<unknown[]>(CATEGORIES, (s) => s.getAll());
 export const writeCategory = (c: { id: string }) => write(CATEGORIES, (s) => s.put(c, c.id));
 export const deleteCategory = (id: string) => write(CATEGORIES, (s) => s.delete(id));
