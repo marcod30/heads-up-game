@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
+import type { KeptCategory } from './customCategories';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
@@ -32,9 +33,15 @@ export function HostRoom({ name, settings, onExit }: EntryProps) {
   return <RoomScreen room={room} settings={settings} onExit={onExit} />;
 }
 
-export function JoinRoom({ code, name, settings, onExit }: EntryProps & { code: string }) {
+interface JoinProps extends EntryProps {
+  code: string;
+  /** Se han guardado categorías del host al salir. */
+  onKept: (kept: KeptCategory[]) => void;
+}
+
+export function JoinRoom({ code, name, settings, onExit, onKept }: JoinProps) {
   const me = useMemo(playerId, []);
-  const room = useClientRoom(code, me, name);
+  const room = useClientRoom(code, me, name, settings.keepPlayed, onKept);
   return <RoomScreen room={room} settings={settings} onExit={onExit} />;
 }
 

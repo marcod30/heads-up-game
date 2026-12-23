@@ -371,6 +371,9 @@ export function setRoomCategories(list: ImageCategory[] | null) {
   rebuild();
 }
 
+/** ¿Está este móvil en la sala de otro? */
+export const inOthersRoom = () => roomCategories !== null;
+
 export function addRoomCategories(list: ImageCategory[]) {
   if (!roomCategories) return; // ya ha salido de la sala
   const others = roomCategories.filter((c) => !list.some((x) => x.id === c.id));

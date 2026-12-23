@@ -33,7 +33,7 @@ En los Ajustes de cada juego se puede guardar un `.zip` con sus categorías prop
 
 En la pestaña «Crear» cada usuario puede hacer sus categorías con fotos: nombre, emoji, color y varias fotos de la galería de golpe. Después se repasan una a una: se escribe la respuesta (30 caracteres como máximo) y, al tocar la dificultad, se pasa a la siguiente. Las dos cosas son obligatorias y hacen falta al menos 4 imágenes.
 
-Se guardan solo en ese móvil (IndexedDB), con las fotos reducidas a 600 px, igual que el borrador de la que esté a medias. En red, el host envía a los demás los datos de sus categorías y las fotos; al salir de la sala, los invitados dejan de verlas.
+Se guardan solo en ese móvil (IndexedDB), con las fotos reducidas a 600 px, igual que el borrador de la que esté a medias. En red, el host envía a los demás los datos de sus categorías y las fotos; al salir de la sala se borran del móvil de los invitados. Con «Conservar las que juegues» (en Ajustes; desactivado por defecto), cada invitado se queda con las que se hayan jugado y no tuviera.
 
 ### Añadir categorías de serie con fotos
 

@@ -1,7 +1,15 @@
 import { MAX_NAME_LENGTH } from '../lib/customCategories';
-import { setOwnCategories } from './data';
+import { inOthersRoom, setOwnCategories } from './data';
 import { forgetPhotos } from './media';
-import { deleteCategory, readCategories, readDraft, writeCategory, writeDraft } from './photoStore';
+import {
+  deleteCategory,
+  loadPhoto,
+  readCategories,
+  readDraft,
+  readPhotoIds,
+  writeCategory,
+  writeDraft,
+} from './photoStore';
 import type { ImageCard, ImageCategory, Level } from './types';
 
 export const MAX_ANSWER_LENGTH = 30;
@@ -117,6 +125,57 @@ export async function deleteOwnCategory(id: string, keep: DraftCard[]): Promise<
 export async function forgetUnused(cards: { photo?: string }[], keep: DraftCard[] = []): Promise<void> {
   const used = new Set([...own.flatMap((c) => c.cards), ...keep].map((c) => c.photo));
   await forgetPhotos([...new Set(cards.map((c) => c.photo))].filter((p) => p !== undefined).filter((p) => !used.has(p)));
+}
+
+// ---------- Categorías recibidas en la sala de otro ----------
+
+/** Categoría de otro guardada en este móvil. */
+export interface KeptCategory {
+  name: string;
+  /** Imágenes guardadas: pueden faltar si se sale antes de recibirlas todas. */
+  cards: number;
+  total: number;
+}
+
+let keeping: Promise<unknown> = Promise.resolve();
+
+/**
+ * Guarda como propias las que no se tengan ya. Mientras dura la partida solo las que han llegado enteras
+ * (por si se cierra la app sin salir de la sala); al salir (`leaving`), también las incompletas.
+ */
+export function keepCategories(list: ImageCategory[], leaving: boolean): Promise<KeptCategory[]> {
+  const run = async () => {
+    const kept: KeptCategory[] = [];
+    for (const c of list) {
+      if (!c.custom || own.some((x) => x.id === c.id)) continue;
+      const stored = await Promise.all(c.cards.map(async (k) => !!k.photo && (await loadPhoto(k.photo)) !== null));
+      const cards = c.cards.filter((_, i) => stored[i]);
+      if (!cards.length || (!leaving && cards.length < c.cards.length)) continue;
+      const mine: ImageCategory = { ...c, cards };
+      await writeCategory(mine);
+      kept.push({ name: c.name, cards: cards.length, total: c.cards.length });
+      setOwn([mine, ...own]);
+    }
+    if (kept.length) keepStorage();
+    return kept;
+  };
+  // De una en una: la última puede seguir en marcha al salir de la sala.
+  const result = keeping.then(run);
+  keeping = result.catch(() => {});
+  return result;
+}
+
+/** Borra las fotos que no son de ninguna categoría de este móvil ni del borrador (las recibidas en salas de otros). */
+export async function dropUnusedPhotos(): Promise<void> {
+  try {
+    // Se mira lo guardado, no lo que hay en memoria: si algo no se puede leer, no se borra nada.
+    const used = new Set(JSON.stringify([await readCategories(), await readDraft()]).match(/sha256-[0-9a-f]{64}/g));
+    const unused = (await readPhotoIds()).filter((id) => !used.has(id));
+    // Dentro de una sala hacen falta: ya se borrarán al salir.
+    if (!inOthersRoom()) await forgetPhotos(unused);
+  } catch {
+    /* se intentará la próxima vez que se abra la app */
+  }
 }
 
 // ---------- Borrador (se guarda solo, para seguir donde se dejó) ----------

@@ -34,4 +34,6 @@ export interface CaraSettings {
   music: boolean;
   /** Salas que cree este móvil: no empezar un duelo hasta que todos tengan sus imágenes. */
   syncPhotos: boolean;
+  /** Al salir de la sala de otro, guardar las categorías suyas que se hayan jugado. */
+  keepPlayed: boolean;
 }
