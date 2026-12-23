@@ -11,7 +11,7 @@ const EXTENSIONS: Record<string, string> = {
   'image/gif': 'gif',
 };
 
-const photosOf = (list: { cards: { photo?: string }[] }[]) =>
+export const photosOf = (list: { cards: { photo?: string }[] }[]) =>
   [...new Set(list.flatMap((c) => c.cards.map((k) => k.photo)))].filter((id) => id !== undefined);
 
 /** Copia de las categorías propias: los datos y cada foto una sola vez, con su hash como nombre. */
@@ -27,21 +27,20 @@ export async function buildCaraBackup(): Promise<Blob> {
 
 export async function prepareCaraRestore(file: File): Promise<RestorePlan> {
   const backup = await openBackup('cara', file);
-  const incoming = cleanCategories(backup.categories);
-  if (!incoming.length) throw new BackupError('Esa copia no tiene ninguna categoría que se pueda restaurar.');
-  const { added, changed, same } = compareBackup(cleanCategories(ownCategories()), incoming);
-
-  /** La foto de la copia, si está y su contenido coincide con el nombre. */
-  const readPhoto = async (id: string): Promise<Blob | null> => {
+  return planRestore(backup.categories, async (id) => {
     for (const [type, ext] of Object.entries(EXTENSIONS)) {
       const bytes = await backup.read(`fotos/${id}.${ext}`, MAX_PHOTO_BYTES);
-      if (!bytes) continue;
-      const blob = new Blob([bytes], { type });
-      if ((await hashPhoto(blob)) === id) return blob;
+      if (bytes) return new Blob([bytes], { type });
     }
     return null;
-  };
+  });
+}
 
+/** `readPhoto` saca una foto del archivo; aquí se comprueba que su contenido coincide con su identificador. */
+export function planRestore(data: unknown, readPhoto: (id: string) => Promise<Blob | null>): RestorePlan {
+  const incoming = cleanCategories(data);
+  if (!incoming.length) throw new BackupError('Ese archivo no tiene ninguna categoría que se pueda recuperar.');
+  const { added, changed, same } = compareBackup(cleanCategories(ownCategories()), incoming);
   return {
     added: added.length,
     replaced: changed.map((c) => c.name),
@@ -53,7 +52,7 @@ export async function prepareCaraRestore(file: File): Promise<RestorePlan> {
         for (const id of photosOf(list)) {
           if (await loadPhoto(id)) continue;
           const blob = await readPhoto(id);
-          if (blob) await savePhoto(blob);
+          if (blob && (await hashPhoto(blob)) === id) await savePhoto(blob);
           else lost.add(id);
         }
         const complete = list
@@ -66,7 +65,7 @@ export async function prepareCaraRestore(file: File): Promise<RestorePlan> {
         throw err;
       }
       if (!lost.size) return null;
-      return lost.size === 1 ? 'falta 1 imagen que no estaba bien en la copia' : `faltan ${lost.size} imágenes que no estaban bien en la copia`;
+      return lost.size === 1 ? 'falta 1 imagen que no estaba bien en el archivo' : `faltan ${lost.size} imágenes que no estaban bien en el archivo`;
     },
   };
 }

@@ -112,6 +112,7 @@ export function AdivinaApp({ menu }: Props) {
             colors={COLORS}
             onSave={saveCustom}
             onDelete={deleteCustom}
+            onImport={storeCustom}
           />
         ) : (
           <Home

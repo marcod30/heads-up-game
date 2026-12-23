@@ -1,12 +1,15 @@
 import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Category } from '../types';
-import { CategoryFields, CategoryPreview, MyCategories, plural } from '../components/CategoryForm';
+import { CategoryFields, CategoryPreview, plural } from '../components/CategoryForm';
+import { MyCategories } from '../components/MyCategories';
 import {
+  buildAdivinaShare,
   EMOJI_CHOICES,
   MAX_WORD_LENGTH,
   MAX_WORDS,
   mergeWords,
   newCategoryId,
+  prepareAdivinaImport,
   readWordFiles,
 } from '../lib/customCategories';
 
@@ -15,6 +18,8 @@ interface Props {
   colors: string[];
   onSave: (category: Category) => boolean;
   onDelete: (id: string) => void;
+  /** Guarda la lista completa (al importar). Devuelve false si no se puede. */
+  onImport: (list: Category[]) => boolean;
 }
 
 interface Draft {
@@ -27,7 +32,7 @@ interface Draft {
 
 type Notice = { kind: 'ok' | 'warn'; text: string } | null;
 
-export function CreateScreen({ customCategories, colors, onSave, onDelete }: Props) {
+export function CreateScreen({ customCategories, colors, onSave, onDelete, onImport }: Props) {
   const empty = (): Draft => ({ id: null, name: '', emoji: EMOJI_CHOICES[0], color: colors[0], words: [] });
   const [draft, setDraft] = useState<Draft>(empty);
   const [wordInput, setWordInput] = useState('');
@@ -63,10 +68,14 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
     setWordInput('');
   };
 
-  const onFiles = async (files: FileList | null) => {
+  const onFiles = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
-    const { words, rejected } = await readWordFiles(files);
+    const { words, rejected, shared } = await readWordFiles(files);
     if (fileRef.current) fileRef.current.value = '';
+    if (shared.length) {
+      setNotice({ kind: 'warn', text: `«${shared[0]}» trae categorías completas: ábrelo con Importar, en «Tus categorías».` });
+      return;
+    }
     if (rejected.length && !words.length) {
       setNotice({ kind: 'warn', text: `No se ha podido leer: ${rejected.join(', ')}. Usa archivos .csv o .txt.` });
       return;
@@ -116,9 +125,30 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
 
   return (
     <main className="screen create-screen with-nav" style={{ '--accent': draft.color } as CSSProperties}>
-      <h1 ref={topRef} className="page-title">
+      <h1 className="page-title">Categorías</h1>
+
+      <MyCategories
+        items={customCategories.map((c) => ({ ...c, count: plural(c.words.length, 'palabra', 'palabras') }))}
+        onEdit={(id) => edit(customCategories.find((c) => c.id === id)!)}
+        onDelete={(id) => {
+          onDelete(id);
+          if (draft.id === id) reset();
+        }}
+        buildShare={(ids) => buildAdivinaShare(customCategories.filter((c) => ids.includes(c.id)))}
+        prepareImport={async (file) => {
+          const plan = await prepareAdivinaImport(file, customCategories, onImport);
+          if (!plan) {
+            // Es una lista de palabras corriente: va a la categoría que se está creando.
+            await onFiles([file]);
+            topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }
+          return plan;
+        }}
+      />
+
+      <h2 ref={topRef} className="page-title create-title">
         {draft.id ? 'Editar categoría' : 'Nueva categoría'}
-      </h1>
+      </h2>
 
       {notice && (
         <p className={`notice notice--${notice.kind}`} role="status">
@@ -204,15 +234,6 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete }: Pro
           </button>
         )}
       </div>
-
-      <MyCategories
-        items={customCategories.map((c) => ({ ...c, count: plural(c.words.length, 'palabra', 'palabras') }))}
-        onEdit={(id) => edit(customCategories.find((c) => c.id === id)!)}
-        onDelete={(id) => {
-          onDelete(id);
-          if (draft.id === id) reset();
-        }}
-      />
     </main>
   );
 }
