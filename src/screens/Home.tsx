@@ -22,7 +22,9 @@ export function Home({ categories, selectedIds, wordCount, onToggle, onClear, on
         <h1 className="logo">
           ¡Adivina<span>!</span>
         </h1>
-        <p className="tagline">Elige una o varias categorías y a jugar.</p>
+        <p className="tagline">
+          Ponte el móvil en la frente y adivina la palabra que te describen tus amigos antes de que se acabe el tiempo.
+        </p>
       </header>
 
       <SortSelect value={sort} onChange={setSort} unit="palabras" />

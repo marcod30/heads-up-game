@@ -1,8 +1,12 @@
-# ¡Adivina! 🎉
+# ¿Uno más?
 
-Juego web de adivinar palabras para jugar en grupo con el móvil, al estilo *Heads Up!*: quien adivina se pone el móvil en la frente, el resto le describe la palabra y, al girar el móvil, se marca acierto o se pasa a la siguiente.
+Juegos web para jugar en grupo con el móvil. Incluye dos: **¡Adivina!** y **Cara a Cara**.
 
 Es una PWA hecha con React, Vite y TypeScript, sin backend: se juega desde el navegador, se puede instalar en el móvil y funciona sin conexión.
+
+## ¡Adivina!
+
+Es el juego con el que se abre la app, al estilo *Heads Up!*: quien adivina se pone el móvil en la frente, el resto le describe la palabra y, al girar el móvil, se marca acierto o se pasa a la siguiente.
 
 ## Cara a Cara
 
