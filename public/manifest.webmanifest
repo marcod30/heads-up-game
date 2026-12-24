@@ -1,7 +1,7 @@
 {
-  "name": "¡Adivina! – juego de palabras",
-  "short_name": "¡Adivina!",
-  "description": "Ponte el móvil en la frente y adivina la palabra que tus amigos te describen.",
+  "name": "¿Uno más?",
+  "short_name": "¿Uno más?",
+  "description": "Juegos para jugar en grupo con el móvil: adivina palabras con el móvil en la frente o rétate en duelos de imágenes contrarreloj.",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
