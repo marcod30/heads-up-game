@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { Category } from '../types';
 import { CategoryFields, CategoryPreview, plural } from '../components/CategoryForm';
 import { MyCategories } from '../components/MyCategories';
+import { randomColor } from '../lib/categoryColors';
 import {
   buildAdivinaShare,
   EMOJI_CHOICES,
@@ -15,7 +16,6 @@ import {
 
 interface Props {
   customCategories: Category[];
-  colors: string[];
   onSave: (category: Category) => boolean;
   onDelete: (id: string) => void;
   /** Guarda la lista completa (al importar). Devuelve false si no se puede. */
@@ -26,14 +26,14 @@ interface Draft {
   id: string | null; // null = categoría nueva
   name: string;
   emoji: string;
-  color: string;
+  color: string | null; // null = al azar
   words: string[];
 }
 
 type Notice = { kind: 'ok' | 'warn'; text: string } | null;
 
-export function CreateScreen({ customCategories, colors, onSave, onDelete, onImport }: Props) {
-  const empty = (): Draft => ({ id: null, name: '', emoji: EMOJI_CHOICES[0], color: colors[0], words: [] });
+export function CreateScreen({ customCategories, onSave, onDelete, onImport }: Props) {
+  const empty = (): Draft => ({ id: null, name: '', emoji: EMOJI_CHOICES[0], color: null, words: [] });
   const [draft, setDraft] = useState<Draft>(empty);
   const [wordInput, setWordInput] = useState('');
   const [formKey, setFormKey] = useState(0); // al cambiar, el formulario empieza limpio
@@ -110,7 +110,7 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete, onImp
       id: draft.id ?? newCategoryId(),
       name,
       emoji: draft.emoji,
-      color: draft.color,
+      color: draft.color ?? randomColor(),
       words: draft.words,
       custom: true,
     });
@@ -124,7 +124,7 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete, onImp
   };
 
   return (
-    <main className="screen create-screen with-nav" style={{ '--accent': draft.color } as CSSProperties}>
+    <main className="screen create-screen with-nav" style={{ '--accent': draft.color ?? undefined } as CSSProperties}>
       <h1 className="page-title">Categorías</h1>
 
       <MyCategories
@@ -161,7 +161,6 @@ export function CreateScreen({ customCategories, colors, onSave, onDelete, onImp
         key={formKey}
         value={draft}
         onChange={update}
-        colors={colors}
         placeholder="Ej.: Series de los 90"
         showErrors={triedSave}
       />

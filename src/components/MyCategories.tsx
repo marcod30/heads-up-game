@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { RestorePlan } from '../lib/backup';
 import { shareFile } from '../lib/share';
 import type { CategoryIdentity } from './CategoryForm';
+import { EditIcon, ImportIcon, ShareIcon, TrashIcon } from './icons';
 import { RestoreMessages, useRestore } from './restore';
 
 interface Props {
@@ -91,10 +92,12 @@ export function MyCategories(props: Props) {
                   setPicked(items.length === 1 ? [items[0].id] : []);
                 }}
               >
+                <ShareIcon />
                 Compartir
               </button>
             )}
             <button className="mini-btn" disabled={disabled || restore.busy} onClick={() => importRef.current?.click()}>
+              <ImportIcon />
               {restore.busy ? 'Importando…' : 'Importar'}
             </button>
           </div>
@@ -172,20 +175,20 @@ export function MyCategories(props: Props) {
                 ) : (
                   <span className="mine-item__actions">
                     <button
-                      className="mini-btn"
+                      className="icon-btn"
                       disabled={disabled}
                       onClick={() => (confirmEdit ? setConfirm({ id: c.id, action: 'edit' }) : onEdit(c.id))}
                       aria-label={`Editar ${c.name}`}
                     >
-                      Editar
+                      <EditIcon />
                     </button>
                     <button
-                      className="mini-btn"
+                      className="icon-btn"
                       disabled={disabled}
                       onClick={() => setConfirm({ id: c.id, action: 'delete' })}
                       aria-label={`Borrar ${c.name}`}
                     >
-                      Borrar
+                      <TrashIcon />
                     </button>
                   </span>
                 )}

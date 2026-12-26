@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react';
+import { CATEGORY_COLORS } from '../lib/categoryColors';
 import { EMOJI_CHOICES, MAX_NAME_LENGTH } from '../lib/customCategories';
 
 // Piezas comunes a las pantallas de crear categorías de los dos juegos.
@@ -8,7 +9,8 @@ export const plural = (n: number, one: string, many: string) => `${n} ${n === 1 
 export interface CategoryIdentity {
   name: string;
   emoji: string;
-  color: string;
+  /** Null: uno al azar, que se elige al guardar. */
+  color: string | null;
 }
 
 /** Primer carácter visible (un emoji compuesto cuenta como uno). */
@@ -25,7 +27,7 @@ function firstGrapheme(text: string): string {
 /** Vista previa con el mismo aspecto que en la portada. */
 export function CategoryPreview({ value, count }: { value: CategoryIdentity; count: string }) {
   return (
-    <div className="create-preview">
+    <div className="create-preview" style={value.color ? undefined : ({ '--accent': 'var(--ink)' } as CSSProperties)}>
       <div className="card card--preview" aria-hidden>
         <span className="card__emoji">{value.emoji}</span>
         <span className="card__name">{value.name.trim() || 'Tu categoría'}</span>
@@ -38,13 +40,12 @@ export function CategoryPreview({ value, count }: { value: CategoryIdentity; cou
 interface FieldsProps {
   value: CategoryIdentity;
   onChange: (patch: Partial<CategoryIdentity>) => void;
-  colors: string[];
   placeholder: string;
   showErrors: boolean;
 }
 
 /** Nombre, emoji y color. */
-export function CategoryFields({ value, onChange, colors, placeholder, showErrors }: FieldsProps) {
+export function CategoryFields({ value, onChange, placeholder, showErrors }: FieldsProps) {
   const [customEmoji, setCustomEmoji] = useState('');
   const nameMissing = showErrors && !value.name.trim();
   return (
@@ -104,7 +105,16 @@ export function CategoryFields({ value, onChange, colors, placeholder, showError
           Color
         </h2>
         <div className="color-row" role="radiogroup" aria-labelledby="color-title">
-          {colors.map((c) => (
+          <button
+            role="radio"
+            aria-checked={value.color === null}
+            aria-label="Color al azar"
+            className={`color-swatch color-swatch--random ${value.color === null ? 'color-swatch--on' : ''}`}
+            onClick={() => onChange({ color: null })}
+          >
+            ?
+          </button>
+          {CATEGORY_COLORS.map((c) => (
             <button
               key={c}
               role="radio"
