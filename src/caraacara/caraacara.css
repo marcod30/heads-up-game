@@ -58,6 +58,8 @@
   flex: none; display: flex; justify-content: center; padding: 4px;
   background: #0006; z-index: 2;
 }
+.local-duel__mid .mini-btn { display: inline-flex; align-items: center; gap: 6px; }
+.local-duel__mid svg { flex: none; width: 17px; height: 17px; }
 .half {
   flex: 1; min-height: 0; position: relative;
   display: grid; grid-template-rows: auto 1fr auto; gap: 6px;
@@ -89,16 +91,23 @@
 .half__note { margin: 4px 0 0; color: var(--muted); font-size: 1.05rem; }
 .half__big { margin: 0; font-family: var(--display); font-size: min(14cqw, 30cqh); }
 .half__big--ok { color: #86efac; animation: pop 0.25s ease-out; }
-.half__actions { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; min-height: 64px; }
+/* El hueco de los botones se reserva siempre: la imagen no cambia de tamaño al cambiar de turno. */
+.half__actions { min-height: calc(var(--act-h) + 6px); }
 
+/* Botones de los duelos: más bajos en pantallas pequeñas para dejar sitio a la imagen. */
+:root { --act-h: clamp(76px, 13dvh, 112px); }
+.acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-bottom: 6px; }
 .act {
-  padding: 16px 10px; border-radius: 18px; font-family: var(--display); font-size: 1.25rem;
+  height: var(--act-h); padding: 0 8px; border-radius: 24px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  font-family: var(--display); font-weight: 800; font-size: clamp(1.15rem, 6vw, 1.5rem); line-height: 1.1;
   transition: transform 0.08s;
 }
+.act svg { flex: none; width: calc(var(--act-h) * 0.36); height: calc(var(--act-h) * 0.36); }
 .act:active { transform: scale(0.96); }
 .act:disabled { opacity: 0.5; }
-.act--ok { background: var(--ok); color: #052e16; box-shadow: 0 5px 0 #15803d; }
-.act--pass { background: #ffffff14; color: var(--ink); }
+.act--ok { background: var(--ok); color: #052e16; box-shadow: 0 6px 0 #15803d; }
+.act--pass { background: #dc2626; color: #fff; box-shadow: 0 6px 0 #991b1b; }
 
 .lock { display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .lock__title { margin: 0; font-family: var(--display); font-size: 1.5rem; color: var(--pass); }
@@ -112,6 +121,10 @@
   .local-duel { flex-direction: row; }
   .local-duel__mid { flex-direction: column; justify-content: center; }
   .half--top { transform: none; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --act-h: 58px; }
+  .act { flex-direction: row; gap: 6px; font-size: 1.1rem; }
 }
 
 /* ---------- Resultados ---------- */
@@ -216,7 +229,6 @@
 .duel-intro__vs span { color: var(--muted); font-size: 0.8em; margin: 0 6px; }
 .duel-intro .half__count { font-size: min(50cqh, 40cqw); }
 .duel-controls { padding-bottom: max(4px, env(safe-area-inset-bottom)); }
-.acts { display: grid; grid-template-columns: 1fr 1.6fr; gap: 10px; }
 .options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .option {
   display: flex; align-items: center; justify-content: center; min-height: 58px; padding: 10px; border-radius: 16px;
@@ -225,7 +237,8 @@
 }
 button.option:active { transform: scale(0.96); }
 .option:disabled { opacity: 0.5; }
-.options__pass { grid-column: 1 / -1; padding: 10px; font-size: 1rem; }
+.options__pass { grid-column: 1 / -1; height: 64px; margin-bottom: 6px; flex-direction: row; gap: 8px; }
+.options__pass svg { width: 28px; height: 28px; }
 .options--readonly .option { opacity: 0.6; }
 .vote { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 18px; background: var(--bg-2); text-align: center; }
 .vote__q, .vote__answer { margin: 0; }
@@ -243,12 +256,15 @@ button.option:active { transform: scale(0.96); }
 }
 .turn-pause__ok strong { color: #dcfce7; }
 .turn-pause .half__count { font-size: min(35cqh, 30cqw); }
-.judge { display: flex; flex-direction: column; gap: 6px; padding: 12px; border-radius: 18px; background: var(--bg-2); text-align: center; box-shadow: inset 0 0 0 2px #ffcf3f55; }
-.judge__q, .judge__answer { margin: 0; }
-.judge__q { color: var(--muted); }
-.judge__answer { font-size: 1.25rem; min-height: 1.6em; }
-.judge__answer strong { color: var(--yellow); }
-.judge .acts { margin-top: 4px; }
+.judge { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; }
+.judge__img.card-img--emoji { font-size: min(45cqh, 58cqw); line-height: 1.1; }
+.judge__img.card-img--photo { max-height: 58cqh; }
+/* --longest: letras de la palabra más larga, que tiene que caber sin partirse. */
+.judge__answer {
+  margin: 0; max-width: 100%; font-family: var(--display); font-weight: 800; line-height: 1.05;
+  font-size: min(13cqw, 10.5cqh, 3.4rem, 145cqw / var(--longest));
+  color: var(--yellow); text-wrap: balance; overflow-wrap: anywhere; animation: pop 0.22s ease-out;
+}
 
 /* ---------- Crear categorías con fotos ---------- */
 .level--1 { --level: #86efac; }

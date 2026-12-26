@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
 import { useWakeLock } from '../hooks/useWakeLock';
@@ -9,7 +9,8 @@ import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
-import { CategoryPicker, ClockSlider, fmtClock, Section, Segmented } from './ui';
+import { PassIcon } from './icons';
+import { Acts, CategoryPicker, ClockSlider, fmtClock, Section, Segmented } from './ui';
 import type { CaraSettings } from './types';
 
 interface EntryProps {
@@ -507,6 +508,7 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
           {Math.ceil((d.startsAt - now) / 1000)}
         </p>
         <p className="half__note">{myTurn ? '¡Empiezas tú!' : `Empieza ${activeName}`}</p>
+        {isJudge && <p className="hint">Eres el juez: verás la respuesta debajo de cada imagen.</p>}
       </div>
     );
   } else if (locked) {
@@ -543,6 +545,19 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
         </p>
       </div>
     );
+  } else if (isJudge && card) {
+    // Sin el turno en texto: ya lo marca el reloj encendido, y así la respuesta puede ir más grande.
+    center = (
+      <div className="judge">
+        <CardImage key={card.id} card={card} className="judge__img" />
+        <p
+          className="judge__answer"
+          style={{ '--longest': Math.max(...card.answer.split(/\s+/).map((w) => w.length)) } as CSSProperties}
+        >
+          {card.answer}
+        </p>
+      </div>
+    );
   } else {
     center = (
       <>
@@ -572,6 +587,7 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
             </button>
           ))}
           <button className="act act--pass options__pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
+            <PassIcon />
             Pasar
           </button>
         </div>
@@ -587,21 +603,16 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
         </div>
       );
     }
-  } else if (isJudge) {
-    if (!locked) {
-      controls = <JudgePanel room={room} activeName={activeName} answer={running ? (card?.answer ?? null) : null} />;
-    }
   } else if (canMark) {
-    if (started && !locked) {
+    // El juez los ve también (apagados) en la cuenta atrás, para saber dónde van a estar.
+    if ((started || isJudge) && !locked) {
       controls = (
-        <div className="acts">
-          <button className="act act--pass" disabled={!running} onClick={() => room.act({ type: 'pass' })}>
-            Pasar
-          </button>
-          <button className="act act--ok" disabled={!running} onClick={() => room.act({ type: 'correct' })}>
-            ¡Lo sé!
-          </button>
-        </div>
+        <Acts
+          okLabel={isJudge ? '¡Acierto!' : '¡Lo sé!'}
+          disabled={!running || (isJudge && !card)}
+          onPass={() => room.act({ type: 'pass' })}
+          onCorrect={() => room.act({ type: 'correct' })}
+        />
       );
     }
   } else if (!isDuelist) {
@@ -625,33 +636,6 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
       <div className="duel-center">{center}</div>
       <div className="duel-controls">{controls}</div>
     </main>
-  );
-}
-
-/** Botones del juez: ve la respuesta y, tras oírla en voz alta, marca el acierto o el pase del jugador activo. */
-function JudgePanel({ room, activeName, answer }: { room: RoomHandle; activeName: string; answer: string | null }) {
-  const live = answer !== null;
-  return (
-    <div className="judge">
-      <p className="judge__q">{live ? `¿Lo ha dicho ${activeName}?` : `Eres el juez del duelo`}</p>
-      <p className="judge__answer">
-        {live ? (
-          <>
-            Respuesta: <strong>{answer}</strong>
-          </>
-        ) : (
-          'Cuando empiece el turno verás aquí la respuesta.'
-        )}
-      </p>
-      <div className="acts">
-        <button className="act act--pass" disabled={!live} onClick={() => room.act({ type: 'pass' })}>
-          Pasar
-        </button>
-        <button className="act act--ok" disabled={!live} onClick={() => room.act({ type: 'correct' })}>
-          ¡Acierto!
-        </button>
-      </div>
-    </div>
   );
 }
 
