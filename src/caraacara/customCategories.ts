@@ -1,3 +1,4 @@
+import { randomColor } from '../lib/categoryColors';
 import { MAX_NAME_LENGTH } from '../lib/customCategories';
 import { inOthersRoom, setOwnCategories } from './data';
 import { forgetPhotos } from './media';
@@ -32,7 +33,8 @@ export interface CategoryDraft {
   id: string | null;
   name: string;
   emoji: string;
-  color: string;
+  /** Null: uno al azar, que se elige al guardar. */
+  color: string | null;
   cards: DraftCard[];
 }
 
@@ -92,7 +94,7 @@ export async function saveOwnCategory(draft: CategoryDraft): Promise<void> {
     id: draft.id ?? ID_PREFIX + uid(),
     name: draft.name.trim(),
     emoji: draft.emoji,
-    color: draft.color,
+    color: draft.color ?? randomColor(),
     cards: draft.cards.map((c) => ({ id: c.id, photo: c.photo, answer: cleanAnswer(c.answer), level: c.level! })),
     custom: true,
   };

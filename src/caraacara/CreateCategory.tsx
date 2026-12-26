@@ -18,14 +18,12 @@ import {
   type CategoryDraft,
   type DraftCard,
 } from './customCategories';
-import { IMAGE_CATEGORIES } from './data';
 import { useCategories } from './hooks';
 import { addPhoto, CardImage, preparePhotos } from './media';
 import { shrinkPhoto, suggestAnswer } from './photoImport';
 import { buildCaraShare, prepareCaraImport } from './share';
 
-const COLORS = [...new Set(IMAGE_CATEGORIES.map((c) => c.color))];
-const EMPTY: CategoryDraft = { id: null, name: '', emoji: EMOJI_CHOICES[0], color: COLORS[0], cards: [] };
+const EMPTY: CategoryDraft = { id: null, name: '', emoji: EMOJI_CHOICES[0], color: null, cards: [] };
 
 const images = (n: number) => plural(n, 'imagen', 'imágenes');
 
@@ -180,7 +178,7 @@ export function CreateCategory() {
   const changed = hasChanges(draft);
 
   return (
-    <main className="screen create-screen with-nav" style={{ '--accent': draft.color } as CSSProperties}>
+    <main className="screen create-screen with-nav" style={{ '--accent': draft.color ?? undefined } as CSSProperties}>
       <h1 className="page-title">Categorías</h1>
 
       <MyCategories
@@ -208,7 +206,6 @@ export function CreateCategory() {
         key={formKey}
         value={draft}
         onChange={update}
-        colors={COLORS}
         placeholder="Ej.: Monumentos"
         showErrors={triedSave}
       />

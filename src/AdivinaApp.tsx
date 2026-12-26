@@ -17,8 +17,6 @@ import { Results } from './screens/Results';
 type Screen = 'home' | 'create' | 'settings' | 'ready' | 'game' | 'results';
 
 const TAB_SCREEN: Record<Tab, Screen> = { play: 'home', create: 'create', settings: 'settings' };
-// Colores disponibles para las categorías propias: los mismos que usan las de serie
-const COLORS = [...new Set(CATEGORIES.map((c) => c.color))];
 
 interface Props {
   /** Botón del menú para cambiar de juego (solo en las pantallas principales). */
@@ -109,7 +107,6 @@ export function AdivinaApp({ menu }: Props) {
         ) : tab === 'create' ? (
           <CreateScreen
             customCategories={customCategories}
-            colors={COLORS}
             onSave={saveCustom}
             onDelete={deleteCustom}
             onImport={storeCustom}
