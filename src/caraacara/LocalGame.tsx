@@ -4,7 +4,8 @@ import { findCard, findCategories } from './data';
 import { useDuelMusic, useDuelSounds, useEngineState, useFrame, useLocalEngine, usePreload } from './hooks';
 import { CardImage } from './media';
 import { remainingAt, type DuelPublic, type RoomState } from './net/protocol';
-import { CategoryPicker, fmtClock, Section } from './ui';
+import { ExitIcon } from './icons';
+import { Acts, CategoryPicker, fmtClock, Section } from './ui';
 import { enterPortraitFullscreen, exitFullscreen } from './device';
 import type { CaraSettings } from './types';
 
@@ -159,7 +160,8 @@ function LocalDuel({ state, settings, onCorrect, onPass, onQuit }: DuelProps) {
           className={`mini-btn ${confirmQuit ? 'mini-btn--danger' : ''}`}
           onClick={() => (confirmQuit ? onQuit() : setConfirmQuit(true))}
         >
-          {confirmQuit ? '¿Salir? Toca otra vez' : '✕ Salir'}
+          <ExitIcon />
+          {confirmQuit ? '¿Salir? Toca otra vez' : 'Salir'}
         </button>
       </div>
       <Half id="p1" d={d} t={t} name={name} onCorrect={onCorrect} onPass={onPass} />
@@ -241,14 +243,7 @@ function Half({ id, top, d, t, name, onCorrect, onPass }: HalfProps) {
       <div className="half__body">{body}</div>
       <footer className="half__actions">
         {active && started && !locked && (
-          <>
-            <button className="act act--pass" disabled={!running} onClick={() => onPass(id)}>
-              Pasar
-            </button>
-            <button className="act act--ok" disabled={!running} onClick={() => onCorrect(id)}>
-              ¡Acierto!
-            </button>
-          </>
+          <Acts okLabel="¡Acierto!" disabled={!running} onPass={() => onPass(id)} onCorrect={() => onCorrect(id)} />
         )}
       </footer>
     </section>

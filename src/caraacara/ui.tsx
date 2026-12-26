@@ -3,11 +3,38 @@ import { DurationSlider } from '../components/DurationSlider';
 import { SortSelect } from '../components/SortSelect';
 import { sortCategories, useCategorySort } from '../lib/categorySort';
 import { useCategories } from './hooks';
+import { OkIcon, PassIcon } from './icons';
 import { CLOCK_OPTIONS } from './net/protocol';
 
 /** 38.4 (siempre con una décima, redondeando hacia abajo). */
 export function fmtClock(ms: number): string {
   return (Math.floor(Math.max(0, ms) / 100) / 10).toFixed(1);
+}
+
+/** Pasar y acierto, igual de anchos: los mismos en todos los duelos en voz alta. */
+export function Acts({
+  okLabel,
+  disabled,
+  onPass,
+  onCorrect,
+}: {
+  okLabel: string;
+  disabled: boolean;
+  onPass: () => void;
+  onCorrect: () => void;
+}) {
+  return (
+    <div className="acts">
+      <button className="act act--pass" disabled={disabled} onClick={onPass}>
+        <PassIcon />
+        Pasar
+      </button>
+      <button className="act act--ok" disabled={disabled} onClick={onCorrect}>
+        <OkIcon />
+        {okLabel}
+      </button>
+    </div>
+  );
 }
 
 /** Tiempo de cada jugador: el mismo deslizador en Ajustes y en la sala. */
