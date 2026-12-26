@@ -28,7 +28,7 @@ export interface PlayerPublic {
   online: boolean;
   /** Entró con la partida empezada: mira y vota, pero no se le empareja hasta la siguiente. */
   spectator: boolean;
-  /** Eliminado (eliminatoria). */
+  /** Eliminado: ha perdido su duelo y no juega más (en los dos formatos). */
   out: boolean;
   wins: number;
   correct: number;

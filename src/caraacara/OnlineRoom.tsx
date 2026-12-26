@@ -6,7 +6,7 @@ import type { KeptCategory } from './customCategories';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
-import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
+import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, usesJudge, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
 import { PassIcon } from './icons';
@@ -145,6 +145,20 @@ const categoryLabel = (id: string | null | undefined) => {
   const c = id ? findCategories([id])[0] : undefined;
   return c ? `${c.emoji} ${c.name}` : '';
 };
+
+/** Recuerda a quien ha perdido su duelo que ya está fuera y qué puede hacer. A los demás no les sale nada. */
+function OutNote({ state, me }: { state: RoomState; me: string }) {
+  if (!state.players.find((p) => p.id === me)?.out) return null;
+  const { config } = state;
+  // En 4 opciones no se vota ni hay juez; con un juez fijo, el papel no le va a tocar a nadie más.
+  const canJudge = usesJudge(config) && !config.judgeId;
+  return (
+    <p className="duel-meta duel-meta--out">
+      ❌ Estás eliminado.
+      {config.variant === 'clock' && ` Aún puedes votar respuestas${canJudge ? ' y ser juez' : ''}.`}
+    </p>
+  );
+}
 
 /** Botón de salir que pide un segundo toque para confirmar. */
 function LeaveButton({ onLeave, label = 'Salir de la sala' }: { onLeave: () => void; label?: string }) {
@@ -395,6 +409,7 @@ function PhotoSync({ room, state }: { room: RoomHandle; state: RoomState }) {
   const percent = total ? Math.floor((done / total) * 100) : 0;
   return (
     <main className="screen cara-center">
+      <OutNote state={state} me={room.me} />
       <div className="duel-intro">
         <p className="duel-intro__vs">
           {nameOf(state, a)} <span>vs</span> {nameOf(state, b)}
@@ -626,12 +641,15 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
 
   return (
     <main className="screen online-duel">
-      <p className="duel-meta">
-        Duelo {state.duelNumber}
-        {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
-        {` · ${categoryLabel(d.categoryId)}`}
-        {role}
-      </p>
+      <header>
+        <p className="duel-meta">
+          Duelo {state.duelNumber}
+          {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
+          {` · ${categoryLabel(d.categoryId)}`}
+          {role}
+        </p>
+        <OutNote state={state} me={me} />
+      </header>
       <Scoreboard state={state} d={d} now={now} me={me} />
       <div className="duel-center">{center}</div>
       <div className="duel-controls">{controls}</div>
@@ -697,6 +715,7 @@ function DuelOver({ room, state }: { room: RoomHandle; state: RoomState }) {
 
   return (
     <main className="screen results cara-results">
+      {!finished && <OutNote state={state} me={room.me} />}
       <div className="results__score">
         <span className="results__trophy" aria-hidden>
           {winner === room.me ? '🏆' : loser === room.me ? '⌛' : '⚔️'}

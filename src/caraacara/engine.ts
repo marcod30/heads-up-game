@@ -499,13 +499,10 @@ export class RoomEngine {
   private recordResult(winner: string, loser: string) {
     const w = this.player(winner);
     if (w) w.wins++;
-    if (this.s.config.format === 'knockout') {
-      this.advancing.push(winner);
-      const l = this.player(loser);
-      if (l) l.out = true;
-    } else {
-      this.king = winner;
-    }
+    const l = this.player(loser);
+    if (l) l.out = true;
+    if (this.s.config.format === 'knockout') this.advancing.push(winner);
+    else this.king = winner;
   }
 
   private optionsFor(cardId: string): string[] | null {
