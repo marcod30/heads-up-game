@@ -19,7 +19,7 @@ Dentro de cada duelo la dificultad va subiendo: cada carta está clasificada com
   - *En voz alta*: se responde hablando y el resto de jugadores vota si la respuesta era buena o mala; el recuento se ve al final. Tras un acierto hay una pausa de 2 s (se ve la respuesta) antes de que corra el reloj del rival.
     - *Con juez* (activado por defecto, se cambia en la sala; necesita al menos tres jugadores conectados): el juez ve la imagen, la respuesta y los botones de acierto y pasar; los del duelo solo ven la imagen y los relojes. El host elige un juez fijo (puede ser él mismo), que arbitra todos los duelos y no juega, o deja que el papel rote entre quienes no juegan cada duelo. Si el juez se desconecta, arbitra otro mientras tanto; si no queda nadie disponible, cada jugador marca sus aciertos.
   - *4 opciones*: el jugador toca la respuesta correcta.
-  - Formato: *eliminatoria* o *rey de la pista*.
+  - Formato: *eliminatoria* (a quien pierde se le avisa en sus pantallas de que está eliminado) o *rey de la pista*.
 
 El modo en red usa WebRTC con [PeerJS](https://peerjs.com/): el servidor público de PeerJS solo sirve para que los móviles se encuentren; después los datos van directos entre ellos. Hace falta que estén en la misma Wi-Fi (o conectados al punto de acceso de un móvil que comparta datos). El móvil del host guarda la partida: si se cierra, la sala termina.
 

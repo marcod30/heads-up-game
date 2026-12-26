@@ -146,6 +146,12 @@ const categoryLabel = (id: string | null | undefined) => {
   return c ? `${c.emoji} ${c.name}` : '';
 };
 
+/** Recuerda a quien ha perdido en la eliminatoria que ya está fuera. A los demás no les sale nada. */
+function OutNote({ state, me }: { state: RoomState; me: string }) {
+  if (!state.players.find((p) => p.id === me)?.out) return null;
+  return <p className="duel-meta duel-meta--out">❌ Estás eliminado: ya no juegas más duelos</p>;
+}
+
 /** Botón de salir que pide un segundo toque para confirmar. */
 function LeaveButton({ onLeave, label = 'Salir de la sala' }: { onLeave: () => void; label?: string }) {
   const [armed, setArmed] = useState(false);
@@ -395,6 +401,7 @@ function PhotoSync({ room, state }: { room: RoomHandle; state: RoomState }) {
   const percent = total ? Math.floor((done / total) * 100) : 0;
   return (
     <main className="screen cara-center">
+      <OutNote state={state} me={room.me} />
       <div className="duel-intro">
         <p className="duel-intro__vs">
           {nameOf(state, a)} <span>vs</span> {nameOf(state, b)}
@@ -626,12 +633,15 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
 
   return (
     <main className="screen online-duel">
-      <p className="duel-meta">
-        Duelo {state.duelNumber}
-        {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
-        {` · ${categoryLabel(d.categoryId)}`}
-        {role}
-      </p>
+      <header>
+        <p className="duel-meta">
+          Duelo {state.duelNumber}
+          {state.config.format === 'knockout' && ` · Ronda ${state.round}`}
+          {` · ${categoryLabel(d.categoryId)}`}
+          {role}
+        </p>
+        <OutNote state={state} me={me} />
+      </header>
       <Scoreboard state={state} d={d} now={now} me={me} />
       <div className="duel-center">{center}</div>
       <div className="duel-controls">{controls}</div>
@@ -697,6 +707,7 @@ function DuelOver({ room, state }: { room: RoomHandle; state: RoomState }) {
 
   return (
     <main className="screen results cara-results">
+      {!finished && <OutNote state={state} me={room.me} />}
       <div className="results__score">
         <span className="results__trophy" aria-hidden>
           {winner === room.me ? '🏆' : loser === room.me ? '⌛' : '⚔️'}
