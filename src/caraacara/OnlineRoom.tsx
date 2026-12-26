@@ -6,7 +6,7 @@ import type { KeptCategory } from './customCategories';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
-import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, type DuelPublic, type RoomState } from './net/protocol';
+import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, usesJudge, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import { playerId } from './settings';
 import { PassIcon } from './icons';
@@ -146,10 +146,18 @@ const categoryLabel = (id: string | null | undefined) => {
   return c ? `${c.emoji} ${c.name}` : '';
 };
 
-/** Recuerda a quien ha perdido en la eliminatoria que ya está fuera. A los demás no les sale nada. */
+/** Recuerda a quien ha perdido su duelo que ya está fuera y qué puede hacer. A los demás no les sale nada. */
 function OutNote({ state, me }: { state: RoomState; me: string }) {
   if (!state.players.find((p) => p.id === me)?.out) return null;
-  return <p className="duel-meta duel-meta--out">❌ Estás eliminado: ya no juegas más duelos</p>;
+  const { config } = state;
+  // En 4 opciones no se vota ni hay juez; con un juez fijo, el papel no le va a tocar a nadie más.
+  const canJudge = usesJudge(config) && !config.judgeId;
+  return (
+    <p className="duel-meta duel-meta--out">
+      ❌ Estás eliminado.
+      {config.variant === 'clock' && ` Aún puedes votar respuestas${canJudge ? ' y ser juez' : ''}.`}
+    </p>
+  );
 }
 
 /** Botón de salir que pide un segundo toque para confirmar. */

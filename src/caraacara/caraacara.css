@@ -203,7 +203,7 @@
   display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px;
 }
 .duel-meta { margin: 0; text-align: center; font-size: 0.8rem; color: var(--muted); }
-.duel-meta--out { color: #ff8f8f; font-weight: 700; }
+.duel-meta--out { color: #ff8f8f; font-weight: 700; text-wrap: balance; }
 .duel-meta + .duel-meta--out { margin-top: 3px; }
 .scoreboard { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .score {
