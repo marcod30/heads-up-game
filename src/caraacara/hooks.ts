@@ -5,7 +5,7 @@ import { dropUnusedPhotos, keepCategories, type KeptCategory } from './customCat
 import { missingPhotos, preloadImages } from './media';
 import { DuelMusic } from './music';
 import { sounds } from '../lib/sound';
-import { buzzer, ding } from './sfx';
+import { buzzer, countdownBeat, countdownGo, ding } from './sfx';
 import { vibrate } from '../lib/utils';
 import type { PhotoReport } from './net/photoChannel';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
@@ -242,10 +242,10 @@ export function useClientRoom(
   };
 }
 
-/** Música durante el duelo; se acelera cuando al jugador activo le quedan menos de 10 s. */
+/** Música durante el duelo, desde que acaba la cuenta atrás; se acelera cuando al jugador activo le quedan menos de 10 s. */
 export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, playing: boolean, hostNow: number) {
   const music = useRef<DuelMusic | null>(null);
-  const on = enabled && playing;
+  const on = enabled && playing && !!duel && hostNow >= duel.startsAt;
   useEffect(() => {
     if (!on) return;
     music.current ??= new DuelMusic();
@@ -258,7 +258,7 @@ export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, playing:
   }, [hot]);
 }
 
-/** Sonidos y vibración ante los cambios del duelo: «¡ding!» al acertar, zumbador al pasar o fallar, tic en los últimos segundos y final. */
+/** Sonidos y vibración ante los cambios del duelo: «¡ding!» al acertar, zumbador al pasar o fallar, cuenta atrás, tic en los últimos segundos y final. */
 export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow: number) {
   const prev = useRef<DuelPublic | null>(null);
   const lastTick = useRef<number | null>(null);
@@ -289,8 +289,17 @@ export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow
     if (!enabled || secs === null || secs === lastTick.current) return;
     lastTick.current = secs;
     if (duel && hostNow < duel.startsAt) {
-      if (secs <= 3 && secs > 0) sounds.tick();
+      countdownBeat(secs);
     } else if (secs <= 5 && secs > 0) sounds.tick();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, secs]);
+
+  // Golpe final justo cuando empieza a correr el reloj
+  const counting = !!duel && !duel.winner && hostNow < duel.startsAt;
+  const running = !!duel && !duel.winner && !counting;
+  const wasCounting = useRef(false);
+  useEffect(() => {
+    if (enabled && wasCounting.current && running) countdownGo();
+    wasCounting.current = counting;
+  }, [enabled, counting, running]);
 }

@@ -43,7 +43,8 @@ export class DuelMusic {
     const ctx = audioContext();
     if (!ctx) return;
     this.attach(ctx, ctx.destination);
-    this.master!.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 1.2);
+    // Entra casi de golpe: la cuenta atrás ya ha preparado el ambiente.
+    this.master!.gain.exponentialRampToValueAtTime(0.55, ctx.currentTime + 0.15);
     this.step = 0;
     this.nextTime = ctx.currentTime + 0.05;
     this.timer = setInterval(() => this.schedule(), 25);
