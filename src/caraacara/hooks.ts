@@ -3,9 +3,9 @@ import { RoomEngine } from './engine';
 import { allCategories, findCategories, setRoomCategories, subscribeCategories } from './data';
 import { dropUnusedPhotos, keepCategories, type KeptCategory } from './customCategories';
 import { missingPhotos, preloadImages } from './media';
-import { DuelMusic } from './music';
+import { DuelMusic, type Mood } from './music';
 import { sounds } from '../lib/sound';
-import { buzzer, ding } from './sfx';
+import { buzzer, countdownBeat, countdownGo, ding, finalHit } from './sfx';
 import { vibrate } from '../lib/utils';
 import type { PhotoReport } from './net/photoChannel';
 import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
@@ -242,33 +242,57 @@ export function useClientRoom(
   };
 }
 
-/** Música durante el duelo; se acelera cuando al jugador activo le quedan menos de 10 s. */
-export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, playing: boolean, hostNow: number) {
-  const music = useRef<DuelMusic | null>(null);
-  const on = enabled && playing;
-  useEffect(() => {
-    if (!on) return;
-    music.current ??= new DuelMusic();
-    music.current.start();
-    return () => music.current?.stop();
-  }, [on]);
-  const hot = !!duel && !duel.winner && hostNow >= duel.startsAt && remainingAt(duel, duel.active, hostNow) < 10000;
-  useEffect(() => {
-    music.current?.setHot(hot);
-  }, [hot]);
+/** Con menos de esto en el reloj de quien juega, la música sube hasta el golpe final. */
+const CLIMAX_MS = 5000;
+/** Justo antes de que se agote el tiempo, la música se corta: el silencio hace más fuerte el golpe. */
+const HUSH_MS = 350;
+
+/**
+ * Qué parte de la música toca. La tensión del duelo solo va a más: tranquila hasta que alguien gasta un tercio de su
+ * reloj, tensa hasta que a alguien le queda un tercio, y muy tensa desde ahí. El clímax depende del reloj que corre.
+ */
+function moodFor(duel: DuelPublic, clockMs: number, hostNow: number): Mood {
+  const active = remainingAt(duel, duel.active, hostNow);
+  if (hostNow >= duel.runningSince && !(duel.lock && hostNow < duel.lock.until)) {
+    if (active < HUSH_MS) return 'hush';
+    if (active < CLIMAX_MS) return 'climax';
+  }
+  const lowest = Math.min(remainingAt(duel, duel.a, hostNow), remainingAt(duel, duel.b, hostNow));
+  if (lowest <= clockMs / 3) return 'intense';
+  return lowest <= (clockMs * 2) / 3 ? 'tense' : 'calm';
 }
 
-/** Sonidos y vibración ante los cambios del duelo: «¡ding!» al acertar, zumbador al pasar o fallar, tic en los últimos segundos y final. */
-export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow: number) {
+/** Música durante el duelo, desde que acaba la cuenta atrás hasta que hay ganador. */
+export function useDuelMusic(enabled: boolean, duel: DuelPublic | null, clockSec: number, hostNow: number) {
+  const music = useRef<DuelMusic | null>(null);
+  const on = enabled && !!duel && !duel.winner && hostNow >= duel.startsAt;
+  const mood = on ? moodFor(duel, clockSec * 1000, hostNow) : 'calm';
+  // Antes que start(): si alguien vuelve a mitad de un duelo, la música entra ya en la parte que toca.
+  useEffect(() => {
+    music.current ??= new DuelMusic();
+    music.current.setMood(mood);
+  }, [mood]);
+  useEffect(() => {
+    if (!on) return;
+    music.current?.start();
+    return () => music.current?.stop();
+  }, [on]);
+}
+
+/** Sonidos y vibración ante los cambios del duelo: «¡ding!» al acertar, zumbador al pasar o fallar, cuenta atrás, tic en los últimos segundos y golpe final. */
+export function useDuelSounds({ sound, music }: { sound: boolean; music: boolean }, duel: DuelPublic | null, hostNow: number) {
   const prev = useRef<DuelPublic | null>(null);
   const lastTick = useRef<number | null>(null);
   useEffect(() => {
     const p = prev.current;
     prev.current = duel;
-    if (!enabled || !duel || !p || p.a !== duel.a || p.b !== duel.b) return;
+    if (!duel || !p || p.a !== duel.a || p.b !== duel.b) return;
     if (duel.winner && !p.winner) {
-      sounds.end();
-      vibrate([80, 60, 80]);
+      // El golpe final remata la música, así que suena también si solo está activada ella.
+      if (sound || music) finalHit();
+      if (sound) vibrate([80, 60, 80]);
+    } else if (!sound) {
+      return;
     } else if (duel.active !== p.active) {
       ding();
       vibrate(60);
@@ -276,7 +300,7 @@ export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow
       buzzer();
       vibrate([30, 40, 30]);
     }
-  }, [enabled, duel]);
+  }, [sound, music, duel]);
 
   // Tic en los últimos 5 segundos y en la cuenta atrás
   const secs =
@@ -286,11 +310,20 @@ export function useDuelSounds(enabled: boolean, duel: DuelPublic | null, hostNow
         : Math.ceil(remainingAt(duel, duel.active, hostNow) / 1000)
       : null;
   useEffect(() => {
-    if (!enabled || secs === null || secs === lastTick.current) return;
+    if (!sound || secs === null || secs === lastTick.current) return;
     lastTick.current = secs;
     if (duel && hostNow < duel.startsAt) {
-      if (secs <= 3 && secs > 0) sounds.tick();
+      countdownBeat(secs);
     } else if (secs <= 5 && secs > 0) sounds.tick();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enabled, secs]);
+  }, [sound, secs]);
+
+  // Golpe final justo cuando empieza a correr el reloj
+  const counting = !!duel && !duel.winner && hostNow < duel.startsAt;
+  const running = !!duel && !duel.winner && !counting;
+  const wasCounting = useRef(false);
+  useEffect(() => {
+    if (sound && wasCounting.current && running) countdownGo();
+    wasCounting.current = counting;
+  }, [sound, counting, running]);
 }

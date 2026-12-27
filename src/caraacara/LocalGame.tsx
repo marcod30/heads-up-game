@@ -142,8 +142,8 @@ function LocalDuel({ state, settings, onCorrect, onPass, onQuit }: DuelProps) {
   const t = useFrame(!d.winner);
   const [confirmQuit, setConfirmQuit] = useState(false);
   useWakeLock(true);
-  useDuelMusic(settings.music, d, !d.winner, t);
-  useDuelSounds(settings.sound, d, t);
+  useDuelMusic(settings.music, d, settings.clockSec, t);
+  useDuelSounds(settings, d, t);
   const name = (id: string) => state.players.find((p) => p.id === id)?.name ?? '';
 
   useEffect(() => {
