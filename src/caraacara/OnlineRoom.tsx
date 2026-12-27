@@ -487,8 +487,8 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
   const d = state.duel!;
   useFrame(true);
   const now = room.hostNow();
-  useDuelMusic(settings.music, d, !d.winner, now);
-  useDuelSounds(settings.sound, d, now);
+  useDuelMusic(settings.music, d, state.config.clockSec, now);
+  useDuelSounds(settings, d, now);
 
   const me = room.me;
   const isDuelist = me === d.a || me === d.b;

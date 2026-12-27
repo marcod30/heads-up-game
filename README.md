@@ -23,7 +23,7 @@ Dentro de cada duelo la dificultad va subiendo: cada carta está clasificada com
 
 El modo en red usa WebRTC con [PeerJS](https://peerjs.com/): el servidor público de PeerJS solo sirve para que los móviles se encuentren; después los datos van directos entre ellos. Hace falta que estén en la misma Wi-Fi (o conectados al punto de acceso de un móvil que comparta datos). El móvil del host guarda la partida: si se cierra, la sala termina.
 
-La música de los duelos se sintetiza con Web Audio (no hay archivos de audio).
+La música de los duelos es una pieza propia para cuerdas y tambores, sintetizada con Web Audio (no hay archivos de audio). Va a más con el duelo: tranquila, tensa cuando alguien ha gastado un tercio de su reloj, muy tensa cuando a alguien le queda un tercio, y un clímax en los últimos 5 segundos que acaba en un golpe de tambor.
 
 ### Orden de las categorías
 
