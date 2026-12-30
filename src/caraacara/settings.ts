@@ -4,19 +4,25 @@ import { CLOCK_OPTIONS, DEFAULT_CLOCK } from './net/protocol';
 const SETTINGS_KEY = 'caraacara:settings';
 const NAME_KEY = 'caraacara:name';
 const ID_KEY = 'caraacara:player-id';
+/** 2: «Conservar las que juegues» pasa a estar activado de serie. */
+const SETTINGS_VERSION = 2;
 
 export const DEFAULT_CARA_SETTINGS: CaraSettings = {
   clockSec: DEFAULT_CLOCK,
   sound: true,
   music: true,
   syncPhotos: false,
-  keepPlayed: false,
+  keepPlayed: true,
 };
 
 export function loadCaraSettings(): CaraSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    const s: CaraSettings = raw ? { ...DEFAULT_CARA_SETTINGS, ...JSON.parse(raw) } : DEFAULT_CARA_SETTINGS;
+    if (!raw) return DEFAULT_CARA_SETTINGS;
+    const { version, ...saved } = JSON.parse(raw) as Partial<CaraSettings> & { version?: number };
+    // Antes se guardaba el valor de serie (desactivado) al cambiar cualquier otro ajuste: no es que se eligiera.
+    if (version === undefined) delete saved.keepPlayed;
+    const s: CaraSettings = { ...DEFAULT_CARA_SETTINGS, ...saved };
     return CLOCK_OPTIONS.includes(s.clockSec) ? s : { ...s, clockSec: DEFAULT_CLOCK };
   } catch {
     return DEFAULT_CARA_SETTINGS;
@@ -25,7 +31,7 @@ export function loadCaraSettings(): CaraSettings {
 
 export function saveCaraSettings(s: CaraSettings): void {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...s, version: SETTINGS_VERSION }));
   } catch {
     /* modo privado */
   }
