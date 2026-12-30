@@ -137,6 +137,18 @@ export type HostMsg =
   | { t: 'pong'; c: number; now: number }
   | { t: 'bye'; reason: string };
 
+/** Trozo de un HostMsg en JSON demasiado largo para enviarlo de una vez. */
+export interface PartMsg {
+  t: 'part';
+  i: number;
+  /** Cuántas partes son. */
+  n: number;
+  d: string;
+}
+
+/** Caracteres de cada parte: con lo que ocupan en UTF-8 y al escaparlos (hasta el triple), no llega a los 16 KB de PeerJS. */
+export const MAX_MSG_CHARS = 5000;
+
 export const CLOCK_OPTIONS = [30, 45, 60, 75, 90];
 export const DEFAULT_CLOCK = 45;
 export const LOCK_MS = 3000;

@@ -8,7 +8,7 @@ import { sounds } from '../lib/sound';
 import { buzzer, countdownBeat, countdownGo, ding, finalHit } from './sfx';
 import { vibrate } from '../lib/utils';
 import type { PhotoReport } from './net/photoChannel';
-import { ClientTransport, HostTransport, type NetStatus } from './net/transport';
+import { ClientTransport, HostTransport, type NetFailure, type NetStatus } from './net/transport';
 import type { ImageCategory } from './types';
 import { clockNow, remainingAt, type Action, type DuelPublic, type RoomConfig, type RoomState } from './net/protocol';
 
@@ -122,6 +122,8 @@ export function useLocalEngine(names: [string, string], config: RoomConfig) {
 export interface RoomHandle {
   state: RoomState | null;
   status: NetStatus;
+  /** Con «error»: hasta dónde se llegó. */
+  failure: NetFailure;
   code: string;
   me: string;
   isHost: boolean;
@@ -159,6 +161,7 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
   return {
     state,
     status: net.status,
+    failure: 'server',
     code: net.code,
     me,
     isHost: true,
@@ -185,7 +188,10 @@ export function useClientRoom(
   onKept: (kept: KeptCategory[]) => void,
 ): RoomHandle {
   const [state, setState] = useState<RoomState | null>(null);
-  const [status, setStatus] = useState<NetStatus>('connecting');
+  const [{ status, failure }, setNet] = useState<{ status: NetStatus; failure: NetFailure }>({
+    status: 'connecting',
+    failure: 'server',
+  });
   const [byeReason, setByeReason] = useState<string | null>(null);
   const ref = useRef<ClientTransport | null>(null);
   const playedIds = useRef<string[]>([]);
@@ -205,7 +211,11 @@ export function useClientRoom(
   }, [phase, duelNumber, keepPlayed]);
 
   useEffect(() => {
-    const t = new ClientTransport(code, me, name, { onState: setState, onStatus: setStatus, onBye: setByeReason });
+    const t = new ClientTransport(code, me, name, {
+      onState: setState,
+      onStatus: (status, failure = 'server') => setNet({ status, failure }),
+      onBye: setByeReason,
+    });
     ref.current = t;
     setRoomCategories([]);
     t.connect();
@@ -228,6 +238,7 @@ export function useClientRoom(
   return {
     state,
     status,
+    failure,
     code,
     me,
     isHost: false,
