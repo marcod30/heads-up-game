@@ -8,6 +8,7 @@ import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useS
 import { CardImage } from './media';
 import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, usesJudge, type DuelPublic, type RoomState } from './net/protocol';
 import { joinUrl } from './net/roomLink';
+import type { NetFailure } from './net/transport';
 import { playerId } from './settings';
 import { PassIcon } from './icons';
 import { Acts, CategoryPicker, ClockSlider, fmtClock, Section, Segmented } from './ui';
@@ -52,6 +53,22 @@ interface ScreenProps {
   onExit: () => void;
 }
 
+/** Qué se le dice al jugador según hasta dónde llegó la conexión. */
+const FAILURES: Record<NetFailure, { title: string; text: string }> = {
+  server: {
+    title: 'No se llega al servidor',
+    text: 'Este móvil no ha podido conectar con el servidor que pone en contacto a los jugadores. Comprueba que tiene internet y, si usas una VPN o un bloqueador de anuncios, desactívalo.',
+  },
+  host: {
+    title: 'El host no contesta',
+    text: 'La sala existe, pero el móvil del host no responde. Pedidle que tenga la sala abierta en pantalla y vuelve a intentarlo.',
+  },
+  direct: {
+    title: 'Los móviles no se ven entre sí',
+    text: 'El host ha contestado, pero este móvil no consigue hablar con el suyo. Comprueba que está en la misma Wi-Fi que los demás, desactiva los datos móviles y la VPN y vuelve a intentarlo. Si la red es de invitados o de un hotel, compartid datos desde uno de los móviles y conectaos todos a él.',
+  },
+};
+
 function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
@@ -72,11 +89,10 @@ function RoomScreen({ room, settings, onExit }: ScreenProps) {
     );
   }
   if (status === 'error') {
+    const { title, text } = FAILURES[room.failure];
     return (
-      <Problem title="No se ha podido conectar" onExit={onExit} onRetry={room.retry}>
-        Comprobad que todos los móviles tienen internet y están en la misma Wi-Fi. Algunas redes (de invitados, de
-        hoteles…) no dejan que los móviles se hablen entre sí: en ese caso, compartid datos desde uno de los móviles y
-        conectaos todos a él.
+      <Problem title={title} onExit={onExit} onRetry={room.retry}>
+        {text}
       </Problem>
     );
   }
