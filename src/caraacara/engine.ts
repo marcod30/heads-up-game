@@ -4,7 +4,7 @@ import {
   clockNow,
   COUNTDOWN_MS,
   LOCK_MS,
-  MIN_PLAYERS_FOR_JUDGE,
+  MIN_PLAYERS_FOR_OUTSIDE_JUDGE,
   remainingAt,
   turnLeadFor,
   usesJudge,
@@ -152,7 +152,7 @@ export class RoomEngine {
     const id = this.s.config.judgeId;
     if (!id) return;
     const online = this.onlineIds();
-    if (!online.includes(id) || online.length < MIN_PLAYERS_FOR_JUDGE) this.s.config.judgeId = null;
+    if (!online.includes(id) || online.length < MIN_PLAYERS_FOR_OUTSIDE_JUDGE) this.s.config.judgeId = null;
   }
 
   setOnline(id: string, online: boolean) {
@@ -460,7 +460,9 @@ export class RoomEngine {
   /**
    * Con juez: el juez fijo arbitra siempre que esté conectado. Si no hay juez fijo (o se ha desconectado)
    * y el duelo no tiene juez, se reparte el papel entre quienes no juegan el duelo, empezando por quien
-   * menos ha arbitrado. Si no queda nadie disponible, el duelo sigue sin juez (los jugadores marcan sus aciertos).
+   * menos ha arbitrado. Si no hay nadie más (partidas de dos), arbitra el rival de quien tiene el turno: hay que
+   * llamarla en cada cambio de turno para que se vayan alternando. Si el rival se ha desconectado, no hay juez
+   * y quien juega marca sus aciertos.
    */
   private ensureJudge() {
     const d = this.s.duel;
@@ -470,10 +472,11 @@ export class RoomEngine {
       d.judge = fixed;
       return;
     }
-    if (d.judge && this.player(d.judge)?.online) return;
+    if (d.judge && d.judge !== d.a && d.judge !== d.b && this.player(d.judge)?.online) return;
     const candidates = this.s.players.filter((p) => p.online && p.id !== d.a && p.id !== d.b).map((p) => p.id);
     if (!candidates.length) {
-      d.judge = null;
+      const rival = d.active === d.a ? d.b : d.a;
+      d.judge = this.player(rival)?.online ? rival : null;
       return;
     }
     const fewest = Math.min(...candidates.map((id) => this.judged.get(id) ?? 0));
@@ -562,6 +565,7 @@ export class RoomEngine {
     d.cardId = this.draw();
     d.options = this.optionsFor(d.cardId);
     d.lock = null;
+    this.ensureJudge();
     this.emit();
   }
 

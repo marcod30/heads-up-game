@@ -7,7 +7,14 @@ import type { KeptCategory } from './customCategories';
 import { findCard, findCategories } from './data';
 import { useClientRoom, useDuelMusic, useDuelSounds, useFrame, useHostRoom, useSharedPhotos, type RoomHandle } from './hooks';
 import { CardImage } from './media';
-import { MIN_PLAYERS_FOR_JUDGE, remainingAt, turnLeadFor, usesJudge, type DuelPublic, type RoomState } from './net/protocol';
+import {
+  MIN_PLAYERS_FOR_OUTSIDE_JUDGE,
+  remainingAt,
+  turnLeadFor,
+  usesJudge,
+  type DuelPublic,
+  type RoomState,
+} from './net/protocol';
 import { joinUrl } from './net/roomLink';
 import type { NetFailure } from './net/transport';
 import { playerId } from './settings';
@@ -255,10 +262,10 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
   const outdated = contenders.filter((p) => p.outdated).map((p) => p.name);
   const cats = findCategories(c.categoryIds);
   const ready = engine?.canStart() ?? false;
-  // Con dos jugadores no hay quien arbitre: el juez queda desactivado (sin perder la elección del host).
-  const judgeAvailable = contenders.length >= MIN_PLAYERS_FOR_JUDGE;
-  const withJudge = c.variant === 'clock' && c.judge && judgeAvailable;
-  const fixedJudge = withJudge ? c.judgeId : null;
+  const withJudge = usesJudge(c);
+  // Con dos jugadores no hay nadie fuera del duelo: arbitra el rival de quien juega, y no se puede elegir juez fijo.
+  const outsideJudge = contenders.length >= MIN_PLAYERS_FOR_OUTSIDE_JUDGE;
+  const fixedJudge = withJudge && outsideJudge ? c.judgeId : null;
   const reason =
     contenders.length < 2
       ? 'Hace falta al menos otro jugador.'
@@ -274,7 +281,9 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
     ? null
     : fixedJudge
       ? `⚖️ Juez: ${nameOf(state, fixedJudge)} (no juega)`
-      : '⚖️ Juez por turnos: arbitra quien no juega el duelo';
+      : outsideJudge
+        ? '⚖️ Juez por turnos: arbitra quien no juega el duelo'
+        : '⚖️ Juez por turnos: arbitra el rival y cambia con cada acierto';
   const url = room.code ? joinUrl(room.code) : '';
 
   return (
@@ -344,15 +353,16 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
               <Switch
                 id="room-judge"
                 label="Jugar con juez"
-                description="El juez ve la respuesta y marca si aciertan o pasan. Los del duelo solo ven la imagen y los relojes."
+                description="El juez ve la respuesta y marca si aciertan o pasan. Los demás jugadores solo ven la imagen y los relojes."
                 checked={withJudge}
-                disabled={!judgeAvailable}
                 onChange={(judge) => engine.setConfig({ judge })}
               />
-              {!judgeAvailable && (
-                <p className="hint">Para el juez hace falta un tercer jugador; con dos, cada uno marca sus aciertos.</p>
+              {withJudge && !outsideJudge && (
+                <p className="hint">
+                  Con dos jugadores, el juez es el rival de quien juega: os turnáis cada vez que alguien acierta.
+                </p>
               )}
-              {withJudge && (
+              {withJudge && outsideJudge && (
                 <>
                   <div className="chips judge-pick" role="radiogroup" aria-label="Quién hace de juez">
                     <button
@@ -567,7 +577,13 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
           {Math.ceil((d.startsAt - now) / 1000)}
         </p>
         <p className="half__note">{myTurn ? '¡Empiezas tú!' : `Empieza ${activeName}`}</p>
-        {isJudge && <p className="hint">Eres el juez: verás la respuesta debajo de cada imagen.</p>}
+        {isJudge && (
+          <p className="hint">
+            {isDuelist
+              ? `Eres el juez mientras juega ${activeName}: verás la respuesta debajo de cada imagen.`
+              : 'Eres el juez: verás la respuesta debajo de cada imagen.'}
+          </p>
+        )}
       </div>
     );
   } else if (locked) {
@@ -598,7 +614,9 @@ function OnlineDuel({ room, state, settings }: { room: RoomHandle; state: RoomSt
             <strong>{findCard(lastAnswer.cardId)?.answer}</strong>
           </p>
         )}
-        <p className={`turn ${myTurn ? 'turn--me' : ''}`}>{myTurn ? '¡Te toca!' : `Turno de ${activeName}`}</p>
+        <p className={`turn ${myTurn ? 'turn--me' : ''}`}>
+          {myTurn ? '¡Te toca!' : `Turno de ${activeName}${isJudge && isDuelist ? ' · ⚖️ Ahora arbitras tú' : ''}`}
+        </p>
         <p key={secs} className="half__count">
           {secs}
         </p>
