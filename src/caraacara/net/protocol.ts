@@ -14,9 +14,12 @@ export interface RoomConfig {
   categoryIds: string[];
   /** En cada duelo, una categoría cualquiera entre todas (categoryIds se ignora). */
   randomCategories: boolean;
-  /** Solo variante reloj: un tercer jugador decide si la respuesta vale. */
+  /** Solo variante reloj: decide si la respuesta vale alguien que no está jugando el turno. */
   judge: boolean;
-  /** Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo. */
+  /**
+   * Juez fijo elegido por el host (no juega ningún duelo). Null: el juez rota en cada duelo o,
+   * si solo hay dos jugadores, en cada acierto.
+   */
   judgeId: string | null;
   /** Antes de cada duelo, esperar a que todos los móviles tengan sus imágenes. */
   syncPhotos: boolean;
@@ -63,7 +66,10 @@ export interface DuelPublic {
   remaining: Record<string, number>;
   /** A quién le corre (o le va a correr) el reloj. */
   active: string;
-  /** Juez del duelo: el único que puede dar por buena una respuesta o pasar. Null si se juega sin juez. */
+  /**
+   * Quien arbitra ahora mismo: el único que puede dar por buena una respuesta o pasar. Si no hay nadie
+   * fuera del duelo, es el rival de `active` y cambia con cada acierto. Null si se juega sin juez.
+   */
   judge: string | null;
   /** Hora del host desde la que corre el reloj de `active`. Puede ser futura (cuenta atrás o respiro). */
   runningSince: number;
@@ -163,8 +169,8 @@ export function turnLeadFor(variant: Variant): number {
   return variant === 'clock' ? CLOCK_TURN_PAUSE_MS : TURN_LEAD_MS;
 }
 
-/** Jugadores conectados que hacen falta para poder jugar con juez. */
-export const MIN_PLAYERS_FOR_JUDGE = 3;
+/** Jugadores conectados que hacen falta para que el juez sea alguien de fuera del duelo. Con menos, arbitra el rival. */
+export const MIN_PLAYERS_FOR_OUTSIDE_JUDGE = 3;
 
 /** El juez solo tiene sentido en la variante reloj. */
 export function usesJudge(config: RoomConfig): boolean {
