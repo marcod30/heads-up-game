@@ -16,7 +16,9 @@ import type { ImageCard, ImageCategory, Level } from './types';
 export const MAX_ANSWER_LENGTH = 30;
 /** Con menos, el modo de 4 opciones tendría que rellenar con respuestas de otras categorías. */
 export const MIN_CARDS = 4;
-export const MAX_CARDS = 500;
+export const MAX_CARDS = 300;
+/** Límite al leer categorías: las creadas o compartidas cuando se admitían 500 imágenes no se recortan. */
+const MAX_CARDS_READ = 500;
 
 const ID_PREFIX = 'propia-';
 
@@ -57,7 +59,7 @@ function cleanCategory(x: unknown): ImageCategory | null {
   if (!c || !isText(c.id, 60) || !c.id.startsWith(ID_PREFIX) || !isText(c.name, MAX_NAME_LENGTH)) return null;
   if (!isText(c.emoji, 40) || !/^#[0-9a-f]{3,8}$/i.test(c.color) || !Array.isArray(c.cards)) return null;
   const cards = (c.cards as (ImageCard | null)[])
-    .slice(0, MAX_CARDS)
+    .slice(0, MAX_CARDS_READ)
     .filter((k) => !!k && isText(k.id, 60) && isText(k.answer, MAX_ANSWER_LENGTH) && isLevel(k.level) && isPhoto(k.photo))
     .map((k): ImageCard => ({ id: k!.id, answer: k!.answer, level: k!.level, photo: k!.photo }));
   if (!cards.length) return null;

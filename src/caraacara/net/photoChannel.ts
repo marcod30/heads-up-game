@@ -8,6 +8,7 @@
 //   jugador → host   cats  (categorías de la partida que no conoce: las ha creado el host)
 //                    want  (lista completa de fotos que le faltan en las categorías indicadas; sustituye a la anterior.
 //                           Se envía aunque no falte ninguna, para que el host sepa que ya está listo)
+//                    more  (sigue la lista de want cuando no cabe en un mensaje; las categorías van en el último)
 //                    got   (foto recibida y comprobada)
 //                    bad   (foto recibida, pero no vale)
 //   host → jugador   cats  (cabecera; detrás van los trozos binarios con las categorías en JSON)
@@ -22,13 +23,13 @@ const CHUNK_BYTES = 16 * 1024;
 const MAX_QUEUED_BYTES = 64 * 1024;
 export const MAX_PHOTO_BYTES = 2 * 1024 * 1024;
 const MAX_CATEGORIES_BYTES = 8 * 1024 * 1024;
-/** Una lista más larga no cabría en un mensaje (256 KB como máximo). */
-const MAX_WANTED = 2000;
+/** Fotos que se piden en cada mensaje: con más, podría no caber (256 KB como máximo). */
+const WANTED_PER_MSG = 2000;
 const PHOTO_TYPES = ['image/webp', 'image/jpeg', 'image/png', 'image/avif', 'image/gif'];
 
 type ToHost =
   | { t: 'cats'; ids: string[] }
-  | ({ t: 'want' } & PhotoReport)
+  | ({ t: 'want' | 'more' } & PhotoReport)
   | { t: 'got' | 'bad'; id: string };
 type ToPlayer =
   | { t: 'cats'; size: number }
@@ -126,12 +127,19 @@ export class PhotoSender {
     if (msg?.t === 'cats' && Array.isArray(msg.ids)) {
       this.catsAsked = msg.ids;
       void this.pump();
-    } else if (msg?.t === 'want' && Array.isArray(msg.ids) && Array.isArray(msg.cats)) {
-      const ids = msg.ids.slice(0, MAX_WANTED).filter((id) => typeof id === 'string' && this.source.isKnown(id));
-      this.missing = new Set(ids);
-      this.unavailable.clear();
+    } else if ((msg?.t === 'want' || msg?.t === 'more') && Array.isArray(msg.ids) && Array.isArray(msg.cats)) {
+      if (msg.t === 'want') {
+        this.missing.clear();
+        this.unavailable.clear();
+        this.queue.clear();
+      }
+      for (const id of msg.ids.slice(0, WANTED_PER_MSG)) {
+        if (typeof id !== 'string' || !this.source.isKnown(id)) continue;
+        this.missing.add(id);
+        if (id !== this.sending) this.queue.add(id);
+      }
+      // Hasta que no llega la lista entera no hay ninguna categoría revisada: aún no se sabe qué le falta.
       this.cats = new Set(msg.cats);
-      this.queue = new Set(ids.filter((id) => id !== this.sending));
       this.onChange();
       void this.pump();
     } else if (msg?.t === 'got' && this.missing.delete(msg.id)) {
@@ -250,7 +258,12 @@ export class PhotoReceiver {
   }
 
   private sendReport() {
-    if (this.report) this.send({ t: 'want', ids: this.report.ids.slice(0, MAX_WANTED), cats: this.report.cats });
+    if (!this.report) return;
+    const { ids, cats } = this.report;
+    for (let at = 0; at === 0 || at < ids.length; at += WANTED_PER_MSG) {
+      const next = at + WANTED_PER_MSG;
+      this.send({ t: at === 0 ? 'want' : 'more', ids: ids.slice(at, next), cats: next < ids.length ? [] : cats });
+    }
   }
 
   private onMessage(data: unknown) {

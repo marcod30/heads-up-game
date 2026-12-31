@@ -5,6 +5,7 @@ import { loadSettings, saveSettings } from './lib/utils';
 import { unlockAudio } from './lib/sound';
 import { enterImmersive, exitImmersive, requestMotionPermission } from './lib/device';
 import { buildAdivinaBackup, loadCustomCategories, prepareAdivinaRestore, saveCustomCategories } from './lib/customCategories';
+import { useHoldUpdate } from './lib/update';
 import { BackupSettings } from './components/BackupSettings';
 import { BottomNav, type Tab } from './components/BottomNav';
 import { Home } from './screens/Home';
@@ -84,6 +85,11 @@ export function AdivinaApp({ menu }: Props) {
     void exitImmersive();
     setScreen(next);
   };
+
+  // Solo se actualiza sola en la portada sin nada elegido: en Crear y en Ajustes puede haber algo a medias.
+  useHoldUpdate(
+    screen === 'ready' || screen === 'game' ? 'hide' : screen !== 'home' || selectedIds.length ? 'ask' : null,
+  );
 
   // Pantallas principales con barra de navegación inferior
   if (screen === 'home' || screen === 'create' || screen === 'settings' || !category) {

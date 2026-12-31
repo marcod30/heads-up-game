@@ -42,9 +42,9 @@ En «Crear», «Compartir» deja marcar una o varias categorías propias y abre 
 
 ### Categorías propias
 
-En la pestaña «Crear» cada usuario puede hacer sus categorías con fotos: nombre, emoji, color (o uno al azar, que se decide al guardar) y varias fotos de la galería de golpe. Después se repasan una a una: se escribe la respuesta (30 caracteres como máximo) y, al tocar la dificultad, se pasa a la siguiente. Las dos cosas son obligatorias y hacen falta al menos 4 imágenes.
+En la pestaña «Crear» cada usuario puede hacer sus categorías con fotos: nombre, emoji, color (o uno al azar, que se decide al guardar) y varias fotos de la galería de golpe. Después se repasan una a una: se escribe la respuesta (30 caracteres como máximo) y, al tocar la dificultad, se pasa a la siguiente. Las dos cosas son obligatorias y hacen falta al menos 4 imágenes; el máximo son 300 por categoría (las que ya tuvieran más las conservan, pero no se les pueden añadir).
 
-Se guardan solo en ese móvil (IndexedDB), con las fotos reducidas a 600 px, igual que el borrador de la que esté a medias. En red, el host envía a los demás los datos de sus categorías y las fotos; al salir de la sala se borran del móvil de los invitados. Con «Conservar las que juegues» (en Ajustes; desactivado por defecto), cada invitado se queda con las que se hayan jugado y no tuviera.
+Se guardan solo en ese móvil (IndexedDB), con las fotos reducidas a 600 px, igual que el borrador de la que esté a medias. En red, el host envía a los demás los datos de sus categorías y las fotos; al salir de la sala, cada invitado se queda con las que se hayan jugado y no tuviera, y el resto se borra de su móvil. Si desactiva «Conservar las que juegues» (en Ajustes), se borran todas.
 
 ### Añadir categorías de serie con fotos
 
@@ -58,3 +58,9 @@ npm run dev
 ```
 
 Se publica automáticamente en GitHub Pages con cada cambio en `main`.
+
+### Versiones
+
+La versión es la fecha y hora (UTC) de la compilación: se ve al final de los Ajustes y se publica en `version.json`. La app mira si hay una más nueva al abrirse, al volver a ella y al cambiar de juego. En la portada, si no hay nada a medias, se recarga sola; en el resto de pantallas avisa con un botón, salvo en mitad de una partida.
+
+En red, el host ve quién tiene una versión antigua. Si un cambio en los mensajes impide jugar entre versiones distintas, hay que subir `PROTOCOL` en `src/caraacara/net/protocol.ts`: al unirse, saldrá quién tiene que actualizar.
