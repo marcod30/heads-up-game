@@ -117,12 +117,13 @@ export class RoomEngine {
 
   // ---------- Jugadores y configuración ----------
 
-  addPlayer(id: string, name: string) {
+  addPlayer(id: string, name: string, outdated = false) {
     const clean = name.trim().slice(0, 20) || 'Jugador';
     const existing = this.player(id);
     if (existing) {
       existing.name = clean;
       existing.online = true;
+      existing.outdated = outdated;
     } else {
       this.s.players.push({
         id,
@@ -134,6 +135,7 @@ export class RoomEngine {
         correct: 0,
         good: 0,
         bad: 0,
+        outdated,
       });
     }
     this.ensureJudge();

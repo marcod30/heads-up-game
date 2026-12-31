@@ -1,11 +1,14 @@
 import { Peer, type DataConnection } from 'peerjs';
+import { APP_VERSION } from '../../lib/update';
 import { cleanCategories } from '../customCategories';
 import { addRoomCategories, findCard, findCategories, isKnownPhoto, photoIdOf, photoIdsOf } from '../data';
 import type { RoomEngine } from '../engine';
 import { hasPhoto, readPhoto, receivePhoto } from '../media';
 import {
   clockNow,
-  MAX_MSG_CHARS,
+  MAX_MSG_BYTES,
+  PART_CHARS,
+  PROTOCOL,
   type Action,
   type ClientMsg,
   type HostMsg,
@@ -23,8 +26,9 @@ export type NetStatus = 'connecting' | 'open' | 'reconnecting' | 'notfound' | 'e
 /**
  * Hasta dónde llegó el último intento fallido. server: no responde el servidor que pone en contacto a los móviles.
  * host: el móvil del host no contesta. direct: ha contestado, pero los dos móviles no llegan a hablarse por la red local.
+ * oldApp y oldHost: hablan, pero la app de este móvil o la del host es demasiado antigua para entenderse.
  */
-export type NetFailure = 'server' | 'host' | 'direct';
+export type NetFailure = 'server' | 'host' | 'direct' | 'oldApp' | 'oldHost';
 
 const errType = (err: unknown) => (err as { type?: string } | null)?.type ?? '';
 const HEARTBEAT_MS = 3000;
@@ -172,9 +176,13 @@ export class HostTransport {
           other.close();
         }
       }
+      if (msg.p !== undefined && msg.p !== PROTOCOL) {
+        this.sendTo(conn, { t: 'version', p: PROTOCOL });
+        return;
+      }
       this.conns.set(conn, msg.id);
-      this.engine.addPlayer(msg.id, String(msg.name ?? ''));
-      this.sendTo(conn, { t: 'state', s: this.engine.getSnapshot(), now: clockNow() });
+      this.engine.addPlayer(msg.id, String(msg.name ?? ''), !msg.v || msg.v < APP_VERSION);
+      this.sendTo(conn, this.stateMsg());
     } else if (msg.t === 'ping' && typeof msg.c === 'number') {
       this.sendTo(conn, { t: 'pong', c: msg.c, now: clockNow() });
     } else if (msg.t === 'act') {
@@ -195,11 +203,11 @@ export class HostTransport {
     try {
       if (!conn.open) return;
       const json = JSON.stringify(msg);
-      if (json.length <= MAX_MSG_CHARS) return void conn.send(msg);
+      if (new TextEncoder().encode(json).length <= MAX_MSG_BYTES) return void conn.send(msg);
       // PeerJS no envía los mensajes de más de 16 KB: van en partes, que llegan en orden.
-      const n = Math.ceil(json.length / MAX_MSG_CHARS);
+      const n = Math.ceil(json.length / PART_CHARS);
       for (let i = 0; i < n; i++) {
-        const part: PartMsg = { t: 'part', i, n, d: json.slice(i * MAX_MSG_CHARS, (i + 1) * MAX_MSG_CHARS) };
+        const part: PartMsg = { t: 'part', i, n, d: json.slice(i * PART_CHARS, (i + 1) * PART_CHARS) };
         void conn.send(part);
       }
     } catch {
@@ -207,8 +215,12 @@ export class HostTransport {
     }
   }
 
+  private stateMsg(): HostMsg {
+    return { t: 'state', s: this.engine.getSnapshot(), now: clockNow(), v: APP_VERSION };
+  }
+
   private broadcast() {
-    const msg: HostMsg = { t: 'state', s: this.engine.getSnapshot(), now: clockNow() };
+    const msg = this.stateMsg();
     for (const [conn, id] of this.conns) if (id) this.sendTo(conn, msg);
   }
 
@@ -230,7 +242,8 @@ export class HostTransport {
 }
 
 interface ClientHandlers {
-  onState: (state: RoomState) => void;
+  /** `hostOutdated`: el host tiene una versión de la app más antigua que la de este móvil. */
+  onState: (state: RoomState, hostOutdated: boolean) => void;
   /** `failure`, solo con «error». */
   onStatus: (status: NetStatus, failure?: NetFailure) => void;
   onBye?: (reason: string) => void;
@@ -321,7 +334,7 @@ export class ClientTransport {
       this.unavailable = 0;
       this.lastSeen = clockNow();
       this.h.onStatus('open');
-      this.send({ t: 'hello', id: this.id, name: this.name });
+      this.send({ t: 'hello', id: this.id, name: this.name, p: PROTOCOL, v: APP_VERSION });
       this.pings = 0;
       this.ping();
       this.receiver = new PhotoReceiver(
@@ -389,7 +402,7 @@ export class ClientTransport {
     } else if (msg.t === 'state') {
       // Primera estimación grosera hasta que lleguen los «pong».
       if (this.bestRtt === Infinity) this.offset = msg.now - clockNow();
-      this.h.onState(msg.s);
+      this.h.onState(msg.s, !msg.v || msg.v < APP_VERSION);
     } else if (msg.t === 'pong') {
       const local = clockNow();
       const rtt = local - msg.c;
@@ -401,6 +414,8 @@ export class ClientTransport {
       this.bestRtt *= 1.05;
       // Al principio, unas cuantas medidas seguidas para afinar.
       if (++this.pings < 5) setTimeout(() => this.ping(), 250);
+    } else if (msg.t === 'version') {
+      this.stop('error', msg.p > PROTOCOL ? 'oldApp' : 'oldHost');
     } else if (msg.t === 'bye') {
       this.h.onBye?.(msg.reason);
       this.close('ended');

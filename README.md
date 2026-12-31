@@ -58,3 +58,9 @@ npm run dev
 ```
 
 Se publica automáticamente en GitHub Pages con cada cambio en `main`.
+
+### Versiones
+
+La versión es la fecha y hora (UTC) de la compilación: se ve al final de los Ajustes y se publica en `version.json`. La app mira si hay una más nueva al abrirse, al volver a ella y al cambiar de juego. En la portada, si no hay nada a medias, se recarga sola; en el resto de pantallas avisa con un botón, salvo en mitad de una partida.
+
+En red, el host ve quién tiene una versión antigua. Si un cambio en los mensajes impide jugar entre versiones distintas, hay que subir `PROTOCOL` en `src/caraacara/net/protocol.ts`: al unirse, saldrá quién tiene que actualizar.

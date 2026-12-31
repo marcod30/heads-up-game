@@ -16,11 +16,15 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Dice cuál es la última versión publicada: guardada no sirve de nada.
+  if (url.pathname.endsWith('/version.json')) return;
 
   // Red primero (para recibir actualizaciones); caché si no hay conexión.
   event.respondWith(
-    fetch(req)
+    // La página siempre se comprueba con el servidor: si no, el navegador puede dar una de hace 10 minutos.
+    (req.mode === 'navigate' ? fetch(req.url, { cache: 'no-cache' }) : fetch(req))
       .then((res) => {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put(req, copy));

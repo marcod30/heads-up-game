@@ -478,3 +478,14 @@ button { font: inherit; color: inherit; border: 0; cursor: pointer; background: 
 .share-bar { display: flex; align-items: center; gap: 8px; }
 .share-bar .btn-add { flex: 1; padding: 13px 18px; }
 .share-bar .mini-btn { padding: 13px 16px; }
+
+/* ---------- Versión de la app ---------- */
+/* Hueco a la derecha para el botón del menú, que es fijo */
+.update-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: max(10px, env(safe-area-inset-top)) 68px 10px max(16px, env(safe-area-inset-left));
+  min-height: 68px; background: var(--bg-2); font-size: 0.9rem;
+}
+.update-banner p { margin: 0; }
+.update-banner .mini-btn { flex: none; }
+.version-info { margin: 0; text-align: center; color: var(--muted); font-size: 0.8rem; }

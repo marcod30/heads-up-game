@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { unlockAudio } from '../lib/sound';
 import { Switch } from '../components/Switch';
 import { BottomNav, GearIcon, PlayIcon, PlusIcon, type NavItem } from '../components/BottomNav';
+import { VersionInfo } from '../components/UpdateBanner';
+import { useHoldUpdate } from '../lib/update';
 import { BackupSettings } from '../components/BackupSettings';
 import { useCategories, useOnline } from './hooks';
 import { loadCaraSettings, loadName, saveCaraSettings, saveName } from './settings';
@@ -50,6 +52,10 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
     if (!resumeCode) void dropUnusedPhotos();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Solo se actualiza sola en la portada sin un código escrito. Dentro de una sala lo decide OnlineRoom.
+  const inRoom = view.k === 'host' || view.k === 'join';
+  useHoldUpdate(view.k === 'local' ? 'hide' : !inRoom && (view.k !== 'home' || code) ? 'ask' : null);
 
   const updateSettings = (patch: Partial<CaraSettings>) => {
     const next = { ...settings, ...patch };
@@ -143,6 +149,7 @@ export default function CaraApp({ menu, initialJoinCode, resumeCode }: Props) {
           build={buildCaraBackup}
           prepare={prepareCaraRestore}
         />
+        <VersionInfo />
       </main>,
     );
   }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { Settings } from '../types';
 import { Switch } from '../components/Switch';
 import { DurationSlider } from '../components/DurationSlider';
+import { VersionInfo } from '../components/UpdateBanner';
 import { tiltLabels } from '../lib/utils';
 
 interface Props {
@@ -73,6 +74,7 @@ export function SettingsScreen({ settings, onChange, backup }: Props) {
       </section>
 
       {backup}
+      <VersionInfo />
     </main>
   );
 }

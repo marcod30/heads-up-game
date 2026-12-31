@@ -132,6 +132,8 @@ export interface RoomHandle {
   act: (a: Action) => void;
   engine: RoomEngine | null;
   byeReason: string | null;
+  /** El host tiene una versión de la app más antigua que la de este móvil. */
+  hostOutdated: boolean;
   retry: () => void;
   /** Pide al host los datos de las categorías que ha creado él. */
   needCategories: (ids: string[]) => void;
@@ -169,6 +171,7 @@ export function useHostRoom(me: string, name: string, config: RoomConfig): RoomH
     act: (a) => room?.engine.handle(me, a),
     engine: room?.engine ?? null,
     byeReason: null,
+    hostOutdated: false,
     retry: () => room?.transport.start(),
     needCategories: () => {},
     needPhotos: (report) => room?.transport.photosPrepared(report.cats),
@@ -193,6 +196,7 @@ export function useClientRoom(
     failure: 'server',
   });
   const [byeReason, setByeReason] = useState<string | null>(null);
+  const [hostOutdated, setHostOutdated] = useState(false);
   const ref = useRef<ClientTransport | null>(null);
   const playedIds = useRef<string[]>([]);
   const kept = useRef<KeptCategory[]>([]);
@@ -212,7 +216,10 @@ export function useClientRoom(
 
   useEffect(() => {
     const t = new ClientTransport(code, me, name, {
-      onState: setState,
+      onState: (s, outdated) => {
+        setState(s);
+        setHostOutdated(outdated);
+      },
       onStatus: (status, failure = 'server') => setNet({ status, failure }),
       onBye: setByeReason,
     });
@@ -246,6 +253,7 @@ export function useClientRoom(
     act: (a) => ref.current?.act(a),
     engine: null,
     byeReason,
+    hostOutdated,
     retry: () => ref.current?.retry(),
     needCategories: (ids) => ref.current?.needCategories(ids),
     needPhotos: (report) => ref.current?.needPhotos(report),

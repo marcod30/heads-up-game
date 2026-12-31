@@ -35,6 +35,8 @@ export interface PlayerPublic {
   /** Votos recibidos por sus respuestas (variante reloj). */
   good: number;
   bad: number;
+  /** Su móvil tiene una versión de la app más antigua que la del host. */
+  outdated: boolean;
 }
 
 export type VoteValue = 'good' | 'bad';
@@ -127,13 +129,23 @@ export type Action =
   | { type: 'pick'; answer: string }
   | { type: 'vote'; seq: number; value: VoteValue };
 
+/**
+ * Versión de estos mensajes. Súbela cuando un cambio impida jugar a un móvil actualizado con otro que no lo esté:
+ * al unirse, se le dirá a cada uno quién tiene que actualizar.
+ * Las apps anteriores al 31-12-2026 no la envían y se admiten igualmente.
+ */
+export const PROTOCOL = 1;
+
+// «hello» y «version» no pueden cambiar de forma: es lo que entienden entre sí dos versiones incompatibles.
 export type ClientMsg =
-  | { t: 'hello'; id: string; name: string }
+  | { t: 'hello'; id: string; name: string; p?: number; v?: string }
   | { t: 'ping'; c: number }
   | { t: 'act'; a: Action };
 
 export type HostMsg =
-  | { t: 'state'; s: RoomState; now: number }
+  | { t: 'state'; s: RoomState; now: number; v?: string }
+  /** En vez del estado, si el jugador no se entiende con este host. */
+  | { t: 'version'; p: number }
   | { t: 'pong'; c: number; now: number }
   | { t: 'bye'; reason: string };
 
@@ -146,8 +158,10 @@ export interface PartMsg {
   d: string;
 }
 
+/** Lo que ocupa como máximo un mensaje entero. Las apps anteriores al 30-12-2026 no entienden las partes: solo se usan si no hay más remedio. */
+export const MAX_MSG_BYTES = 16000;
 /** Caracteres de cada parte: con lo que ocupan en UTF-8 y al escaparlos (hasta el triple), no llega a los 16 KB de PeerJS. */
-export const MAX_MSG_CHARS = 5000;
+export const PART_CHARS = 5000;
 
 export const CLOCK_OPTIONS = [30, 45, 60, 75, 90];
 export const DEFAULT_CLOCK = 45;

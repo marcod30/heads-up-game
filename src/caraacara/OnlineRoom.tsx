@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { toDataURL } from 'qrcode';
 import { Switch } from '../components/Switch';
+import { applyUpdate, useHoldUpdate } from '../lib/update';
 import { useWakeLock } from '../hooks/useWakeLock';
 import type { KeptCategory } from './customCategories';
 import { findCard, findCategories } from './data';
@@ -63,6 +64,14 @@ const FAILURES: Record<NetFailure, { title: string; text: string }> = {
     title: 'El host no contesta',
     text: 'La sala existe, pero el móvil del host no responde. Pedidle que tenga la sala abierta en pantalla y vuelve a intentarlo.',
   },
+  oldApp: {
+    title: 'Tienes que actualizar la app',
+    text: 'Tu versión es más antigua que la del host y no se entienden entre sí. Al actualizar volverás a esta sala.',
+  },
+  oldHost: {
+    title: 'El host tiene que actualizar la app',
+    text: 'Su versión es más antigua que la tuya y no se entienden entre sí. Pedidle que cierre la app del todo, la vuelva a abrir con internet y cree otra sala.',
+  },
   direct: {
     title: 'Los móviles no se ven entre sí',
     text: 'El host ha contestado, pero este móvil no consigue hablar con el suyo. Comprueba que está en la misma Wi-Fi que los demás, desactiva los datos móviles y la VPN y vuelve a intentarlo. Si la red es de invitados o de un hotel, compartid datos desde uno de los móviles y conectaos todos a él.',
@@ -73,6 +82,9 @@ function RoomScreen({ room, settings, onExit }: ScreenProps) {
   const { state, status } = room;
   useWakeLock(true);
   useSharedPhotos(state?.poolIds ?? [], room);
+  // Entre duelos se avisa de una versión nueva; en mitad de uno, estorbaría.
+  const busy = status !== 'error' && (!state || state.phase === 'duel' || state.phase === 'sync');
+  useHoldUpdate(busy ? 'hide' : 'ask', room.isHost ? 'Al actualizar se cerrará la sala.' : undefined);
 
   if (status === 'notfound') {
     return (
@@ -91,7 +103,12 @@ function RoomScreen({ room, settings, onExit }: ScreenProps) {
   if (status === 'error') {
     const { title, text } = FAILURES[room.failure];
     return (
-      <Problem title={title} onExit={onExit} onRetry={room.retry}>
+      <Problem
+        title={title}
+        onExit={onExit}
+        onRetry={room.failure === 'oldApp' ? () => void applyUpdate() : room.retry}
+        retryLabel={room.failure === 'oldApp' ? 'Actualizar' : undefined}
+      >
         {text}
       </Problem>
     );
@@ -128,11 +145,13 @@ function Problem({
   children,
   onExit,
   onRetry,
+  retryLabel = 'Reintentar',
 }: {
   title: string;
   children: ReactNode;
   onExit: () => void;
   onRetry?: () => void;
+  retryLabel?: string;
 }) {
   return (
     <main className="screen cara-center">
@@ -143,7 +162,7 @@ function Problem({
       <p className="hint">{children}</p>
       {onRetry && (
         <button className="btn-start" onClick={onRetry}>
-          Reintentar
+          {retryLabel}
         </button>
       )}
       <button className="btn-ghost" onClick={onExit}>
@@ -233,6 +252,7 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
   const { engine, isHost } = room;
   const c = state.config;
   const contenders = state.players.filter((p) => p.online);
+  const outdated = contenders.filter((p) => p.outdated).map((p) => p.name);
   const cats = findCategories(c.categoryIds);
   const ready = engine?.canStart() ?? false;
   // Con dos jugadores no hay quien arbitre: el juez queda desactivado (sin perder la elección del host).
@@ -292,10 +312,18 @@ function Lobby({ room, state, onExit }: { room: RoomHandle; state: RoomState; on
                 {p.id === room.me && <span className="tag">Tú</span>}
                 {p.id === state.hostId && <span className="tag tag--host">Host</span>}
                 {p.id === fixedJudge && <span className="tag tag--judge">Juez</span>}
+                {p.outdated && <span className="tag tag--old">Versión antigua</span>}
               </span>
             </li>
           ))}
         </ul>
+        {(outdated.length > 0 || room.hostOutdated) && (
+          <p className="notice notice--warn">
+            {room.hostOutdated ? 'El host tiene' : `${new Intl.ListFormat('es').format(outdated)} ${outdated.length > 1 ? 'tienen' : 'tiene'}`} una
+            versión antigua de la app. Se puede jugar, pero algo podría fallar. Para actualizar hay que cerrar la app del
+            todo y volver a abrirla con internet.
+          </p>
+        )}
       </Section>
 
       {isHost && engine ? (
